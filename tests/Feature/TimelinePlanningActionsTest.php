@@ -14,10 +14,10 @@ use App\Models\PersonnelTraining;
 use App\Models\PersonnelTrainingParticipant;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
+use App\Models\Team;
 use App\Models\User;
 use App\Services\Operations\TimelinePlanningSuggestionService;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -602,8 +602,36 @@ class TimelinePlanningActionsTest extends TestCase
 
     public function test_unknown_person_never_prepares_an_assignment(): void
     {
-        $this->expectException(ModelNotFoundException::class);
-        $this->timeline()->call('openCell', 999999, '2027-05-13');
+        $this->timeline()
+            ->call('previewCell', 999999, '2027-05-13')->assertOk()
+            ->assertReturned(fn ($result) => $result['label'] === 'Nicht einteilbar')
+            ->call('openCell', 999999, '2027-05-13')->assertOk()->assertReturned(false)
+            ->assertSet('assignmentOpen', false)->assertSet('planningUserId', null);
+    }
+
+    public function test_an_existing_assignment_remains_visible_after_the_employee_loses_planning_eligibility(): void
+    {
+        (require database_path('migrations/2026_11_23_190000_create_duty_activities.php'))->up();
+        $team = Team::forceCreate(['name' => 'Mitarbeiter', 'personal_team' => false, 'user_id' => $this->manager->id]);
+        $team->users()->attach([$this->anna->id, $this->ben->id]);
+        ShiftAssignment::create(['shift_id' => $this->shift->id, 'user_id' => $this->anna->id, 'status' => 'confirmed', 'assigned_by' => $this->manager->id]);
+
+        $timeline = $this->timeline();
+        $xpath = $this->timelineXPath($timeline);
+        $this->assertSame(1, $xpath->query('./button[@data-timeline-cell-action]', $this->timelineDay($xpath, $this->anna, '2027-05-13'))->length);
+
+        $team->users()->detach($this->anna->id);
+        $timeline->call('previewCell', $this->anna->id, '2027-05-13')->assertOk()
+            ->assertReturned(fn ($result) => $result['label'] === 'Nicht einteilbar')
+            ->call('openCell', $this->anna->id, '2027-05-13')->assertOk()->assertReturned(false)
+            ->assertSet('assignmentOpen', false)->assertSee('Offener Donnerstag');
+
+        $xpath = $this->timelineXPath($timeline);
+        $this->assertSame(0, $xpath->query('./button[@data-timeline-cell-action]', $this->timelineDay($xpath, $this->anna, '2027-05-13'))->length);
+        $this->assertSame(1, $xpath->query('./button[@data-timeline-cell-action]', $this->timelineDay($xpath, $this->ben, '2027-05-13'))->length);
+        $timeline->call('openCell', $this->ben->id, '2027-05-13')->assertOk()->assertReturned(true)
+            ->assertSet('assignmentOpen', true)->assertSet('planningUserId', $this->ben->id);
+        $this->assertSame(1, ShiftAssignment::count());
     }
 
     public function test_closed_order_or_actual_start_after_selection_is_rechecked_inside_lock_boundary(): void

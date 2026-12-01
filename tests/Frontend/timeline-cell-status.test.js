@@ -424,6 +424,16 @@ test('clicking an icon still opens the original cell anchor without an extra pre
     assert.equal(anchor.dataset.fit, undefined);
 }));
 
+test('a stale planning cell displays a message when the employee can no longer be assigned', async () => fixture(async ({ planner, cell, events }) => {
+    planner.request = async () => false;
+    planner.openPlanner({ target: cell() });
+    await settled();
+    assert.equal(planner.plannerLoading, false);
+    assert.equal(planner.plannerReady, false);
+    assert.match(planner.plannerError, /nicht für neue Zuteilungen verfügbar/);
+    assert.equal(events[0].name, 'rt-anchor-dropdown-open');
+}));
+
 test('eligible full-day focus target hover and keyboard focus never request previewCell or replace its selected-shift reason', async () => fixture(async ({ planner, focusCell, hover, advance, timers, events }) => {
     const { day, button, preview } = focusCell();
     const calls = [];

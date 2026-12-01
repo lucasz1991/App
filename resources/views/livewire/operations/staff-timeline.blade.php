@@ -151,7 +151,7 @@
         @endif
         @foreach($row['days'] as $cell)
             @php
-                $focusEligible = $focus['event'] && $focus['candidates']->has($row['user']->id)
+                $focusEligible = $row['assignable'] && $focus['event'] && $focus['candidates']->has($row['user']->id)
                     && $cell['date']->lt($focusEnd) && $cell['date']->addDay()->gt($focusStart);
             @endphp
             <div @class(['rt-personnel-timeline-day snap-start', 'rt-personnel-timeline-day--weekend' => $cell['date']->isWeekend(), 'rt-personnel-timeline-day--empty' => $cell['events']->isEmpty()]) data-timeline-date="{{ $cell['date']->toDateString() }}" @if($focusEligible) data-focus-fit="eligible" @endif wire:key="staff-day-{{ $row['user']->id }}-{{ $cell['date']->toDateString() }}">
@@ -160,7 +160,7 @@
                     <button type="button" class="rt-timeline-cell-action rt-timeline-focus-target" x-bind:disabled="windowContentLoading"
                         data-timeline-proposal data-focus="true" data-user="{{ $row['user']->id }}" data-date="{{ $cell['date']->toDateString() }}" data-shift="{{ $focus['shift']->id }}" data-revision="{{ $focus['shift']->revision }}"
                         aria-haspopup="dialog" aria-label="{{ $row['user']->name }} für {{ $focus['shift']->title }} einteilen · {{ $focus['event']['timeline_label'] }}" title="{{ collect($focus['candidates']->get($row['user']->id)['reasons'] ?? [])->implode(' · ') }}"></button>
-                @elseif($planningEnabled && !$absencesOnly && $row['user']->status && $cell['date']->gte($selectedFrom) && $cell['date']->lt($selectedUntil))
+                @elseif($row['assignable'] && $cell['date']->gte($selectedFrom) && $cell['date']->lt($selectedUntil))
                     @php
                         $cellStatusId = 'timeline-cell-status-'.$this->getId().'-'.$row['user']->id.'-'.$cell['date']->toDateString();
                     @endphp

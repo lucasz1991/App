@@ -30,6 +30,7 @@ use App\Support\Operations\TimelineLocationPreview;
 use App\Support\Routing\TomTomSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -169,21 +170,31 @@ class StaffTimeline extends Component
         $this->planningTravel[$shiftId] = app(PlanningTravelDisplay::class)->stamp($details);
     }
 
-    public function openCell(int $userId, string $date): void
+    public function openCell(int $userId, string $date): bool
     {
         $this->ensurePlanning();
-        app(TimelinePlanningSuggestionService::class)->cellChoices($userId, $date, $this->from, $this->until, auth()->user(), true);
+        $choices = $this->availableCellChoices($userId, $date);
         $this->resetPlanningSelection();
+        if ($choices === null) {
+            return false;
+        }
+
         $this->planningUserId = $userId;
         $this->planningDate = $date;
         $this->assignmentOpen = true;
+
+        return true;
     }
 
     #[Renderless]
     public function previewCell(int $userId, string $date): array
     {
         $this->ensurePlanning();
-        $choices = app(TimelinePlanningSuggestionService::class)->cellChoices($userId, $date, $this->from, $this->until, auth()->user(), true);
+        $choices = $this->availableCellChoices($userId, $date);
+        if ($choices === null) {
+            return ['state' => 'blocked', 'label' => 'Nicht einteilbar', 'detail' => 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.'];
+        }
+
         $eligible = $choices->where('eligible', true)->count();
 
         return ['state' => $eligible > 0 ? 'suitable' : ($choices->isEmpty() ? 'empty' : 'blocked'),
@@ -197,8 +208,8 @@ class StaffTimeline extends Component
     {
         $this->ensurePlanning();
         abort_unless($this->assignmentOpen && $this->planningUserId && $this->planningDate, 422);
-        $choice = app(TimelinePlanningSuggestionService::class)->cellChoices($this->planningUserId, $this->planningDate, $this->from, $this->until, auth()->user(), true, $this->planningTravel)
-            ->first(fn ($choice) => $choice['shift']->id === $shiftId);
+        $choice = $this->availableCellChoices($this->planningUserId, $this->planningDate, $this->planningTravel)
+            ?->first(fn ($choice) => $choice['shift']->id === $shiftId);
         if (! $choice || $choice['revision'] !== $revision || ! $choice['eligible']) {
             throw ValidationException::withMessages(['workflow' => 'Einsatz oder Eignung wurde geändert. Bitte neu auswählen.']);
         }
@@ -368,6 +379,21 @@ class StaffTimeline extends Component
         OperationsAccess::authorize(auth()->user(), 'operations.manage');
         OperationsAccess::requireReady();
         abort_unless($this->planningEnabled && ! $this->absencesOnly, 403);
+    }
+
+    private function availableCellChoices(int $userId, string $date, array $travel = []): ?Collection
+    {
+        try {
+            return app(TimelinePlanningSuggestionService::class)
+                ->cellChoices($userId, $date, $this->from, $this->until, auth()->user(), true, $travel);
+        } catch (ModelNotFoundException $exception) {
+            // A previously visible cell may outlive the employee's planning eligibility.
+            if ($exception->getModel() !== User::class || $exception->getIds() !== [$userId]) {
+                throw $exception;
+            }
+
+            return null;
+        }
     }
 
     private function resetPlanningSelection(): void
@@ -578,6 +604,9 @@ class StaffTimeline extends Component
         $maxBlocks = max(1, (int) ceil($staffTotal / self::INITIAL_BATCH_SIZE));
         $visibleLimit = self::INITIAL_BATCH_SIZE * min($currentBlock, $maxBlocks);
         $users = $staffQuery->paginate($visibleLimit, ['id', 'name', 'email', 'status', 'current_team_id', 'profile_photo_path'], 'staffPage', 1, $staffTotal);
+        $assignableUsers = $this->planningEnabled && ! $this->absencesOnly && $users->isNotEmpty()
+            ? User::dutyStaff()->whereKey($users->getCollection()->modelKeys())->pluck('id')->flip()
+            : collect();
         $from = $axisFrom;
         $until = $axisUntil;
         $weekFrom = $from->startOfWeek(CarbonImmutable::MONDAY);
@@ -606,7 +635,7 @@ class StaffTimeline extends Component
                 $absences->map(fn ($items) => $items->filter(fn ($absence) => $absence->starts_at->lt($selectedUntil) && $absence->ends_at->gt($selectedFrom))),
                 $selectedDays) : collect();
         $layout = app(StaffTimelineLayout::class);
-        $rows = $users->getCollection()->map(function ($user) use ($days, $selectedDays, $from, $until, $assignments, $blockingAssignments, $absences, $layout) {
+        $rows = $users->getCollection()->map(function ($user) use ($days, $selectedDays, $from, $until, $assignments, $blockingAssignments, $absences, $layout, $assignableUsers) {
             $events = collect();
             foreach ($assignments->get($user->id, collect()) as $assignment) {
                 $shift = $assignment->shift;
@@ -621,7 +650,8 @@ class StaffTimeline extends Component
             $events = $layout->assignLanes($events->filter(fn (array $event) => $event['start']->lt($until) && $event['end']->gt($from))->values());
             $rowLaneCount = $events->isEmpty() ? 1 : (int) $events->max('lane') + 1;
 
-            return ['user' => $user, 'weekly_working_hours' => $this->absencesOnly ? null : $user->profile?->weekly_working_hours,
+            return ['user' => $user, 'assignable' => $assignableUsers->has($user->id),
+                'weekly_working_hours' => $this->absencesOnly ? null : $user->profile?->weekly_working_hours,
                 'planned_hours_by_week' => $layout->plannedHoursByWeek($blockingAssignments->get($user->id, collect()), $selectedDays),
                 'events' => $layout->periodEvents($days, $events),
                 'lane_count' => $rowLaneCount,
@@ -636,7 +666,8 @@ class StaffTimeline extends Component
         $planningPreview = $this->planningEnabled && ! $this->absencesOnly && $this->showSuggestions && $this->suggestionsReady && $this->suggestionsAvailable
             ? $this->planningPreview()
             : ['proposals' => collect(), 'open_total' => 0, 'limited' => false];
-        $visibleProposals = $planningPreview['proposals']->filter(fn ($proposal) => $this->assignmentStatusFilter === 'all' && $this->matchesShiftFilters($proposal['shift']));
+        $visibleProposals = $planningPreview['proposals']->filter(fn ($proposal) => $assignableUsers->has($proposal['user']->id)
+            && $this->assignmentStatusFilter === 'all' && $this->matchesShiftFilters($proposal['shift']));
         $proposalRows = $visibleProposals->groupBy(fn ($proposal) => $proposal['user']->id)->map(fn ($proposals) => $layout->periodEvents($days, $proposals->map(fn ($proposal) => [
             'id' => 'proposal-'.$proposal['shift']->id.'-'.$proposal['user']->id,
             'kind' => 'proposal', 'shift_id' => $proposal['shift']->id, 'user_id' => $proposal['user']->id, 'revision' => $proposal['revision'],
@@ -649,13 +680,14 @@ class StaffTimeline extends Component
         $planningUser = $this->assignmentOpen && $this->planningUserId ? User::find($this->planningUserId) : null;
         $planningShift = $this->assignmentOpen && $this->planningShiftId ? Shift::with('order.customer')->find($this->planningShiftId) : null;
         $planningAssessment = $planningShift && $planningUser ? (app(PlanningTravelDisplay::class)->current($planningShift, collect([$planningUser]), $this->planningTravel[$planningShift->id] ?? [])[$planningUser->id] ?? []) : [];
-        $choices = $this->assignmentOpen && $this->planningDate && $this->planningUserId && ! $this->planningShiftId
-            ? app(TimelinePlanningSuggestionService::class)->cellChoices($this->planningUserId, $this->planningDate, $this->from, $this->until, auth()->user(), true, $this->planningTravel)->map(fn ($choice) => (object) [
-                'id' => $choice['shift']->id, 'title' => $choice['shift']->title, 'revision' => $choice['revision'],
-                'period' => $this->planningPeriod($choice['shift'], $zone),
-                'showTravel' => ($choice['travel']['route_state'] ?? 'disabled') !== 'disabled' && app(PlanningTravelDisplay::class)->sameDayTransfers($choice['shift'], $choice['travel']['travel'] ?? []) !== [],
-                'open' => max(0, $choice['shift']->required_staff - $choice['shift']->reserved_count), 'eligible' => $choice['eligible'], 'issues' => $choice['issues'], 'travel' => $choice['travel'],
-            ]) : collect();
+        $cellChoices = $this->assignmentOpen && $this->planningDate && $this->planningUserId && ! $this->planningShiftId
+            ? $this->availableCellChoices($this->planningUserId, $this->planningDate, $this->planningTravel) : null;
+        $choices = ($cellChoices ?? collect())->map(fn ($choice) => (object) [
+            'id' => $choice['shift']->id, 'title' => $choice['shift']->title, 'revision' => $choice['revision'],
+            'period' => $this->planningPeriod($choice['shift'], $zone),
+            'showTravel' => ($choice['travel']['route_state'] ?? 'disabled') !== 'disabled' && app(PlanningTravelDisplay::class)->sameDayTransfers($choice['shift'], $choice['travel']['travel'] ?? []) !== [],
+            'open' => max(0, $choice['shift']->required_staff - $choice['shift']->reserved_count), 'eligible' => $choice['eligible'], 'issues' => $choice['issues'], 'travel' => $choice['travel'],
+        ]);
 
         return view('livewire.operations.staff-timeline', compact('users', 'rows', 'days', 'selectedDays', 'selectedFrom', 'selectedUntil', 'axisFrom', 'axisUntil', 'zone', 'dayAttention', 'workloads', 'planningPreview', 'proposalRows', 'planningUser', 'planningShift', 'planningAssessment', 'choices', 'focus', 'timelineRoleOptions', 'timelineShiftStatusOptions', 'timelineAssignmentStatusOptions', 'timelineFilterCount'));
     }

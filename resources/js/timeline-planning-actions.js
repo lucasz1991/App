@@ -297,13 +297,17 @@ export function timelinePlanning(ownerId = null) {
                             this.hoverCache.set(job.key, { at: Date.now(), value });
                             this.paintHover(job.anchor, value);
                         } else {
-                            await this.request(job.focus ? 'openFocusCandidate' : (job.shift ? 'openSuggestion' : 'openCell'), job.shift ? [job.shift, job.user, job.revision] : [job.user, job.date]);
+                            const opened = await this.request(job.focus ? 'openFocusCandidate' : (job.shift ? 'openSuggestion' : 'openCell'), job.shift ? [job.shift, job.user, job.revision] : [job.user, job.date]);
                             // Livewire resolves method returns before its queued DOM morph.
                             // Keep old/empty results hidden until the new markup is applied.
                             await new Promise((resolve) => this.$nextTick(resolve));
                             if (job.version === this.requestVersion && this.plannerVisible && !this.disposed) {
-                                this.plannerReady = true;
                                 this.plannerLoading = false;
+                                if (opened === false) {
+                                    this.plannerError = 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.';
+                                    continue;
+                                }
+                                this.plannerReady = true;
                                 this.$nextTick(() => this.$dispatch('rt-anchor-dropdown-focus', { id: this.panelId() }));
                             }
                         }
