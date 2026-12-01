@@ -25,7 +25,7 @@
 
     <div class="rt-day-clock__start" x-show="ready && (!active || !['running','paused'].includes(active.status))" x-cloak>
         <div>
-            <p class="rt-day-clock__state rt-day-clock__idle-label"><x-operations.clock-indicator /><span x-text="clockState(@js($clockEndedToday ?? false)) === 'completed' ? 'Arbeitszeit beendet' : 'Noch nicht gestartet'"></span></p>
+            <p class="rt-day-clock__state rt-day-clock__idle-label"><x-operations.clock-indicator :ended-today="$clockEndedToday ?? false" /><span x-text="clockState(@js($clockEndedToday ?? false)) === 'completed' ? 'Arbeitszeit beendet' : 'Noch nicht gestartet'"></span></p>
             @if(isset($clockTargetMinutes))
                 <p class="rt-day-clock__meta">Tages-Soll laut Arbeitsmodell: {{ \App\Support\Operations\OperationsDateTime::duration($clockTargetMinutes * 60) }}</p>
             @else

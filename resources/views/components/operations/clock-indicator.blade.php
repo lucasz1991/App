@@ -1,6 +1,4 @@
+@props(['endedToday' => false])
 <span class="rt-clock-indicator" aria-hidden="true">
-    <i class="far fa-clock"></i>
-    <i class="fas fa-play"></i>
-    <i class="fas fa-pause"></i>
-    <i class="far fa-check"></i>
+    <i x-bind:class="({ idle: 'far fa-clock', running: 'fas fa-play', paused: 'fas fa-pause', completed: 'far fa-check' })[clockState(@js($endedToday))]"></i>
 </span>

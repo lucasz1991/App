@@ -9,7 +9,7 @@
     x-on:personal-time-conflicts-opened.window="employeeClockOpen = false">
     <span class="sr-only" role="status" x-text="employeeClockOpen ? '' : clockFeedback?.message"></span>
     <button type="button" class="rt-clock-access__summary" x-on:click="employeeClockOpen = true" aria-label="Arbeitsuhr und Dienstaktionen öffnen">
-        <x-operations.clock-indicator />
+        <x-operations.clock-indicator :ended-today="$clockEndedToday ?? false" />
         <span><strong>Meine Arbeitszeit</strong>
             <span x-text="active && ['running','paused'].includes(active.status) ? elapsed() + ' h · ' + (active.status === 'paused' ? 'In Pause' : 'Läuft') : (ready ? (clockState(@js($clockEndedToday ?? false)) === 'completed' ? 'Arbeitszeit beendet' : 'Noch nicht gestartet') : 'Uhr wird geladen')"></span>
             <small role="status" aria-atomic="true" x-text="conflicts > 0 ? 'Zeitprüfung erforderlich' : (error || transferStatus())"></small>

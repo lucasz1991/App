@@ -123,13 +123,12 @@ html.dark :is(.rt-day-clock, .rt-clock-access)[data-clock-state="paused"] { --cl
     background: var(--clock-wash); color: var(--clock-color); font-size: 14px;
 }
 .rt-day-clock__running .rt-clock-indicator { border: 1px solid currentColor; }
-.rt-clock-indicator > i { display: none; }
-[data-clock-state="idle"] .rt-clock-indicator > .fa-clock,
-[data-clock-state="running"] .rt-clock-indicator > .fa-play,
-[data-clock-state="paused"] .rt-clock-indicator > .fa-pause,
-[data-clock-state="completed"] .rt-clock-indicator > .fa-check { display: block; }
 .rt-day-clock[data-clock-state="paused"] .rt-day-clock__running .rt-day-clock__state { color: var(--clock-color); }
 .rt-day-clock__actions .rt-day-clock__stop { background: transparent; color: var(--personal-muted); }
+@media (max-width: 479.98px) {
+    .rt-day-clock .rt-day-clock__actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .rt-day-clock__actions > .rt-ui-button { width: 100%; }
+}
 @media (prefers-reduced-motion: no-preference) {
     :is(.rt-clock-access, .rt-day-clock)[data-clock-cue] .rt-clock-indicator::after {
         content: ""; position: absolute; inset: 0; pointer-events: none;
