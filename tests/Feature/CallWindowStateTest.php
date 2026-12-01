@@ -52,7 +52,10 @@ class CallWindowStateTest extends TestCase
                 $window = Livewire::actingAs($host)->test(CallWindow::class, ['room' => $room]);
                 $window->assertSeeHtml('startWithVideo: '.($video ? 'true' : 'false'))
                     ->assertDontSee('Geräte vor dem Beitritt prüfen')
-                    ->assertDontSee('Am Anruf teilnehmen');
+                    ->assertDontSee('Am Anruf teilnehmen')
+                    ->assertDontSee('Kamera einrichten')
+                    ->assertDontSeeHtml('rt-call-device-title')
+                    ->assertSeeHtml('x-on:click="toggleCamera()"');
             }
         }
     }

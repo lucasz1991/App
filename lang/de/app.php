@@ -1,17 +1,8 @@
 <?php
 
 return [
-    'calls_camera_effect_failed' => 'Der Hintergrundeffekt ist ausgefallen. Die Kamera ist pausiert. Wähle einen anderen Modus oder fahre ohne Kamera fort.',
-    'calls_camera_setup_failed' => 'Die Kamera konnte nicht eingeschaltet werden. Starte die Vorschau erneut oder wähle „Ohne Kamera“.',
-    'calls_camera_view' => 'Kamerabild',
-    'calls_without_camera' => 'Ohne Kamera',
-    'calls_camera_original' => 'Originalbild',
+    'calls_camera_effect_failed' => 'Der Hintergrund konnte nicht weichgezeichnet werden. Deine Kamera ist aus.',
     'calls_camera_blur' => 'Hintergrund weichzeichnen',
-    'calls_camera_device' => 'Kamera auswählen',
-    'calls_camera_default' => 'Standardkamera',
-    'calls_camera_preview_paused' => 'Deine Kamera ist für andere pausiert. Mit „Anwenden“ sendest du die Vorschau. Beim Abbrechen bleibt sie aus.',
-    'calls_camera_preparing' => 'Kameravorschau wird vorbereitet …',
-    'calls_camera_retry' => 'Vorschau erneut starten',
     'employee_location_onboarding_title' => 'RailTime auf deinem Geschäftshandy',
     'employee_location_onboarding_text' => 'Unter „Mein Arbeitstag“ findest du die Anleitung zur Installation der Web-App. Wenn der Betrieb den Standortdienst bereitstellt, verbindest du dort dein Geschäftshandy mit der zusätzlichen Android- oder iPhone-App. Die Standortfreigabe ist freiwillig und wird täglich erklärt und erneut gefragt; ohne Freigabe bleibt deine Zeiterfassung nutzbar.',
     'employee_location_onboarding_action' => 'Mein Arbeitstag und Einrichtung öffnen',
@@ -2238,8 +2229,6 @@ return [
     ],
 
     // Profil-Einstellungen
-    'calls_setup_camera' => 'Kamera einrichten',
-    'calls_camera_apply' => 'Übernehmen',
     'language_hint' => 'Sprache der Oberfläche für dieses Konto.',
     'appearance_hint' => 'Zwischen hellem und dunklem Erscheinungsbild wechseln.',
     'sound_hint' => 'Alle Benachrichtigungs- und Hinweistöne ein- oder ausschalten.',
