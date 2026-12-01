@@ -13,8 +13,8 @@
             <small role="status" aria-atomic="true" x-text="conflicts > 0 ? 'Zeitprüfung erforderlich' : (error || transferStatus())"></small>
         </span>
     </button>
-    <x-ui.buttons.button-basic mode="primary" x-show="ready && (!active || !['running','paused'].includes(active.status)) && !conflicts && !error" x-cloak x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })">Arbeitszeit starten</x-ui.buttons.button-basic>
-    <x-ui.buttons.button-basic x-show="!ready || (active && ['running','paused'].includes(active.status)) || conflicts > 0 || error" x-cloak x-on:click="employeeClockOpen = true">Uhr öffnen <i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
+    <x-ui.buttons.button-basic mode="primary" x-show.important="ready && (!active || !['running','paused'].includes(active.status)) && !conflicts && !error" x-cloak x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })">Arbeitszeit starten</x-ui.buttons.button-basic>
+    <x-ui.buttons.button-basic x-show.important="!ready || (active && ['running','paused'].includes(active.status)) || conflicts > 0 || error" x-cloak x-on:click="employeeClockOpen = true">Uhr öffnen <i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
     <x-operations.modal title="Meine Arbeitszeit" :id="$clockSheetId" show-expression="employeeClockOpen" :close-action="$closeClockSheet">
         <div class="rt-personal-work ops-stack" data-employee-clock-body>
             @if(isset($upcomingClockDuty) && $upcomingClockDuty && ! $clockOffers->contains('id', $upcomingClockDuty->id))
