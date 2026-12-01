@@ -1,8 +1,7 @@
 /* Native clock and duty actions, compact only in the workday overview. */
 .rt-clock-access { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; width: 100%; }
 .rt-clock-access__summary { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; text-align: left; }
-.rt-clock-access__summary > i { flex: 0 0 auto; color: var(--personal-signal); font-size: 20px; }
-.rt-clock-access__summary > span { display: grid; gap: 2px; min-width: 0; }
+.rt-clock-access__summary > span:last-child { display: grid; gap: 2px; min-width: 0; }
 .rt-clock-access__summary strong { font-size: 14px; line-height: 1.4; font-weight: 650; }
 .rt-clock-access__summary span span, .rt-clock-access__summary small { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; color: var(--personal-muted); }
 .rt-clock-access__summary:focus-visible { outline: 2px solid var(--personal-signal); outline-offset: 3px; border-radius: 6px; }
@@ -103,9 +102,55 @@
 .rt-day-clock__header .rt-clock-transfer { padding: 0; border: 0; background: transparent; color: var(--personal-muted); font-size: 12px; }
 .rt-day-clock__start, .rt-day-clock__running { border-inline-start: 3px solid var(--personal-signal); padding-inline-start: 14px; }
 .rt-day-clock__state, .rt-day-clock__duty strong { color: var(--personal-ink); font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
-.rt-day-clock__state i { margin-inline-end: 4px; }
+.rt-day-clock__idle-label { display: flex; align-items: center; gap: 10px; }
 .rt-day-clock__meta, .rt-day-clock__hint { margin: 2px 0 0; color: var(--personal-muted); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
-.rt-day-clock__running { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.rt-day-clock__running {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 14px; border: 0; border-radius: 12px;
+    background: var(--clock-wash);
+}
+.rt-day-clock, .rt-clock-access {
+    --clock-color: var(--personal-muted);
+    --clock-wash: var(--personal-inset);
+}
+:is(.rt-day-clock, .rt-clock-access)[data-clock-state="running"] { --clock-color: #176452; --clock-wash: #eaf5ef; }
+:is(.rt-day-clock, .rt-clock-access)[data-clock-state="paused"] { --clock-color: #80530b; --clock-wash: #fff3d9; }
+html.dark :is(.rt-day-clock, .rt-clock-access)[data-clock-state="running"] { --clock-color: #91e4bf; --clock-wash: #1c362f; }
+html.dark :is(.rt-day-clock, .rt-clock-access)[data-clock-state="paused"] { --clock-color: #f6cc83; --clock-wash: #393023; }
+.rt-clock-indicator {
+    position: relative; display: inline-grid; place-items: center; flex: none;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--clock-wash); color: var(--clock-color); font-size: 14px;
+}
+.rt-day-clock__running .rt-clock-indicator { border: 1px solid currentColor; }
+.rt-clock-indicator > i { display: none; }
+[data-clock-state="idle"] .rt-clock-indicator > .fa-clock,
+[data-clock-state="running"] .rt-clock-indicator > .fa-play,
+[data-clock-state="paused"] .rt-clock-indicator > .fa-pause,
+[data-clock-state="completed"] .rt-clock-indicator > .fa-check { display: block; }
+.rt-day-clock[data-clock-state="paused"] .rt-day-clock__running .rt-day-clock__state { color: var(--clock-color); }
+.rt-day-clock__actions .rt-day-clock__stop { background: transparent; color: var(--personal-muted); }
+@media (prefers-reduced-motion: no-preference) {
+    :is(.rt-clock-access, .rt-day-clock)[data-clock-cue] .rt-clock-indicator::after {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        border: 1px solid currentColor; border-radius: inherit; opacity: 0;
+        animation: rt-clock-confirm 440ms ease-out;
+    }
+    :is(.rt-clock-access, .rt-day-clock)[data-clock-cue="pause"] .rt-clock-indicator::after { animation-name: rt-clock-settle; }
+    :is(.rt-clock-access, .rt-day-clock)[data-clock-cue="stop"] .rt-clock-indicator::after { animation-name: rt-clock-close; }
+    @keyframes rt-clock-confirm {
+        from { transform: scale(.88); opacity: .8; }
+        to { transform: scale(1.45); opacity: 0; }
+    }
+    @keyframes rt-clock-settle {
+        from { transform: scale(1.3); opacity: .65; }
+        to { transform: scale(1); opacity: 0; }
+    }
+    @keyframes rt-clock-close {
+        from { transform: scale(1.12); opacity: .75; }
+        to { transform: scale(.85); opacity: 0; }
+    }
+}
 .rt-day-clock__duration { color: var(--personal-ink); font-size: clamp(32px, 4vw, 48px); font-weight: 700; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .rt-day-clock__duration small { margin-inline-start: 4px; font-size: .46em; }
 .rt-day-clock[data-clock-state="running"] .rt-day-clock__running .rt-day-clock__state, .rt-day-clock__duty-status { color: #176452; }

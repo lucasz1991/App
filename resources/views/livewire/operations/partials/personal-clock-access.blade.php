@@ -4,16 +4,18 @@
     $closeClockSheet = "if (!document.querySelector('dialog[open]') && !Array.from(document.querySelectorAll('[data-rt-modal-shell]')).some(panel => panel.id !== ".\Illuminate\Support\Js::from($clockSheetId)." && panel.getClientRects().length && getComputedStyle(panel).visibility !== 'hidden')) employeeClockOpen = false";
 @endphp
 <div class="rt-clock-access" x-data="{ employeeClockOpen: false }" data-employee-clock-access
+    x-bind:data-clock-state="clockState(@js($clockEndedToday ?? false))" x-bind:data-clock-cue="clockFeedback?.action"
     x-on:work-time-day-opened.window="employeeClockOpen = true"
     x-on:personal-time-conflicts-opened.window="employeeClockOpen = false">
+    <span class="sr-only" role="status" x-text="employeeClockOpen ? '' : clockFeedback?.message"></span>
     <button type="button" class="rt-clock-access__summary" x-on:click="employeeClockOpen = true" aria-label="Arbeitsuhr und Dienstaktionen öffnen">
-        <i class="far fa-clock" aria-hidden="true"></i>
+        <x-operations.clock-indicator />
         <span><strong>Meine Arbeitszeit</strong>
-            <span x-text="active && ['running','paused'].includes(active.status) ? elapsed() + ' h · ' + (active.status === 'paused' ? 'In Pause' : 'Läuft') : (ready ? @js(($clockEndedToday ?? false) ? 'Arbeitszeit beendet' : 'Noch nicht gestartet') : 'Uhr wird geladen')"></span>
+            <span x-text="active && ['running','paused'].includes(active.status) ? elapsed() + ' h · ' + (active.status === 'paused' ? 'In Pause' : 'Läuft') : (ready ? (clockState(@js($clockEndedToday ?? false)) === 'completed' ? 'Arbeitszeit beendet' : 'Noch nicht gestartet') : 'Uhr wird geladen')"></span>
             <small role="status" aria-atomic="true" x-text="conflicts > 0 ? 'Zeitprüfung erforderlich' : (error || transferStatus())"></small>
         </span>
     </button>
-    <x-ui.buttons.button-basic mode="primary" x-show.important="ready && (!active || !['running','paused'].includes(active.status)) && !conflicts && !error" x-cloak x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })">Arbeitszeit starten</x-ui.buttons.button-basic>
+    <x-ui.buttons.button-basic mode="primary" x-show.important="ready && (!active || !['running','paused'].includes(active.status)) && !conflicts && !error" x-cloak x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })"><i class="fas fa-play" aria-hidden="true"></i> Arbeitszeit starten</x-ui.buttons.button-basic>
     <x-ui.buttons.button-basic x-show.important="!ready || (active && ['running','paused'].includes(active.status)) || conflicts > 0 || error" x-cloak x-on:click="employeeClockOpen = true">Uhr öffnen <i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
     <x-operations.modal title="Meine Arbeitszeit" :id="$clockSheetId" show-expression="employeeClockOpen" :close-action="$closeClockSheet">
         <div class="rt-personal-work ops-stack" data-employee-clock-body>

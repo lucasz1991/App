@@ -255,6 +255,40 @@ test('a delayed stop cannot stop the next clock and parallel pause clicks create
     assert.equal(runtime.component.active.status, 'paused');
 });
 
+test('clock cues follow saved local transitions once, including offline stop and resume', async t => {
+    const { component, browserNavigator, windowLike, store } = await captureRuntime(t);
+    browserNavigator.onLine = false;
+    const sounds = [];
+    windowLike.RTSound = { play: event => sounds.push(event) };
+    for (const action of ['start_day', 'pause', 'pause', 'resume', 'stop']) {
+        await component.capture({ action });
+    }
+    await component.restore();
+    assert.equal(component.clockState(), 'completed');
+    assert.equal(component.clockFeedback.message, 'Arbeitszeit beendet');
+    assert.deepEqual(sounds, ['clock_start', 'clock_pause', 'clock_resume', 'clock_stop']);
+    store.append = async () => { throw new Error('Speicher voll'); };
+    await component.capture({ action: 'start_day' });
+    assert.equal(component.error, 'Speicher voll');
+    assert.equal(sounds.length, 4);
+    component.clearKey();
+    assert.equal(component.clockFeedback, null);
+});
+
+test('server conflicts and subsequent sync do not acknowledge a clock action with a sound', async t => {
+    const runtime = await captureRuntime(t, { realSync: true });
+    const sounds = [];
+    runtime.windowLike.RTSound = { play: event => sounds.push(event) };
+    runtime.respond(async (url, payload) => url === '/capture/sync'
+        ? runtime.response({ results: [{ event_key: payload.events[0].event_key, status: 'conflict', reason: 'Prüfung' }] })
+        : runtime.response({ actor_id: 1, device_id: 'device-one', active: null, last_sequence: 0, receipts: [] }));
+    await runtime.component.capture({ action: 'start_day' });
+    await runtime.component.sync();
+    assert.equal(runtime.component.conflicts, 1);
+    assert.deepEqual(sounds, []);
+    assert.equal(runtime.component.clockFeedback, null);
+});
+
 test('BFCache return reboots the same account securely without reloading or losing form state', async t => {
     const runtime = await captureRuntime(t);
     const { component, windowLike, metas } = runtime;

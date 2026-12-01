@@ -1,6 +1,7 @@
 <section class="ops-panel rt-personal-work-clock rt-day-clock" aria-label="Arbeitszeiterfassung" data-worktime-capture wire:ignore.self
-    x-bind:data-clock-state="active?.status ?? 'idle'" @if($compactActionClock ?? false) data-compact-action-clock @endif>
+    x-bind:data-clock-state="clockState(@js($clockEndedToday ?? false))" x-bind:data-clock-cue="clockFeedback?.action" @if($compactActionClock ?? false) data-compact-action-clock @endif>
     <header class="rt-day-clock__header">
+        <span class="sr-only" role="status" x-text="clockFeedback?.message"></span>
         <h2>Meine Arbeitszeit</h2>
         <span class="rt-clock-transfer" role="status" aria-atomic="true" wire:ignore><span class="sr-only">Übertragung: </span><span x-text="transferStatus()"></span></span>
     </header>
@@ -24,20 +25,21 @@
 
     <div class="rt-day-clock__start" x-show="ready && (!active || !['running','paused'].includes(active.status))" x-cloak>
         <div>
-            <p class="rt-day-clock__state"><i class="far fa-clock" aria-hidden="true"></i>{{ ($clockEndedToday ?? false) ? 'Arbeitszeit beendet' : 'Noch nicht gestartet' }}</p>
+            <p class="rt-day-clock__state rt-day-clock__idle-label"><x-operations.clock-indicator /><span x-text="clockState(@js($clockEndedToday ?? false)) === 'completed' ? 'Arbeitszeit beendet' : 'Noch nicht gestartet'"></span></p>
             @if(isset($clockTargetMinutes))
                 <p class="rt-day-clock__meta">Tages-Soll laut Arbeitsmodell: {{ \App\Support\Operations\OperationsDateTime::duration($clockTargetMinutes * 60) }}</p>
             @else
                 <p class="rt-day-clock__meta">Für heute ist kein Tages-Soll hinterlegt.</p>
             @endif
         </div>
-        <x-ui.buttons.button-basic mode="primary" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })">Arbeitszeit starten</x-ui.buttons.button-basic>
+        <x-ui.buttons.button-basic mode="primary" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({ action: 'start_day' })"><i class="fas fa-play" aria-hidden="true"></i> Arbeitszeit starten</x-ui.buttons.button-basic>
     </div>
     <div class="rt-day-clock__running" x-show="active && ['running','paused'].includes(active.status)" x-cloak wire:ignore>
+        <x-operations.clock-indicator />
         <p class="rt-day-clock__duration" aria-label="Erfasste Nettoarbeitszeit"><span x-text="elapsed()"></span><small>h</small></p>
         <div>
             <p class="rt-day-clock__state" x-text="active?.status === 'paused' ? 'In Pause' : 'Arbeitszeit läuft'"></p>
-            <p class="rt-day-clock__meta" x-text="active ? 'Seit ' + clockTime(active.starts_at) : ''"></p>
+            <p class="rt-day-clock__meta" x-text="active?.paused_at ? 'Pause seit ' + clockTime(active.paused_at) : (active ? 'Seit ' + clockTime(active.starts_at) : '')"></p>
             <p class="rt-day-clock__meta" x-show="active && !active.day_clock" x-text="active?.title"></p>
         </div>
     </div>
@@ -69,9 +71,9 @@
     @endforeach
     <div class="rt-day-clock__controls" x-show="active && ['running','paused'].includes(active.status)" x-cloak>
         <div class="rt-day-clock__actions" wire:ignore>
-            <x-ui.buttons.button-basic x-show.important="active?.status === 'running'" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'pause'})">Pause starten</x-ui.buttons.button-basic>
-            <x-ui.buttons.button-basic mode="primary" x-show.important="active?.status === 'paused'" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'resume'})">Arbeit fortsetzen</x-ui.buttons.button-basic>
-            <x-ui.buttons.button-basic mode="link" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'stop'})">Arbeitszeit beenden</x-ui.buttons.button-basic>
+            <x-ui.buttons.button-basic x-show.important="active?.status === 'running'" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'pause'})"><i class="fas fa-pause" aria-hidden="true"></i> Pause starten</x-ui.buttons.button-basic>
+            <x-ui.buttons.button-basic mode="primary" x-show.important="active?.status === 'paused'" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'resume'})"><i class="fas fa-play" aria-hidden="true"></i> Arbeit fortsetzen</x-ui.buttons.button-basic>
+            <x-ui.buttons.button-basic class="rt-day-clock__stop" x-bind:disabled="busy || !ready || conflicts > 0" x-on:click="capture({action:'stop'})"><i class="far fa-square" aria-hidden="true"></i> Arbeitszeit beenden</x-ui.buttons.button-basic>
         </div>
         @include('operations.partials.work-clock-activities')
     </div>

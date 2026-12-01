@@ -1859,6 +1859,10 @@ return [
     'sound_event_message' => 'Neue Nachricht',
     'sound_event_chat' => 'Neue Chat-Nachricht',
     'sound_event_call' => 'Eingehender Videoanruf',
+    'sound_event_clock_start' => 'Arbeitszeit gestartet',
+    'sound_event_clock_pause' => 'Pause begonnen',
+    'sound_event_clock_resume' => 'Arbeit fortgesetzt',
+    'sound_event_clock_stop' => 'Arbeitszeit beendet',
 
     // Installation am Desktop
     'help_install_desktop_title' => 'Am Computer (Windows & Mac)',

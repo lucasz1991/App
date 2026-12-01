@@ -1,6 +1,13 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+const clockMessages = {
+    start: 'Arbeitszeit gestartet',
+    pause: 'Pause begonnen',
+    resume: 'Arbeit fortgesetzt',
+    stop: 'Arbeitszeit beendet',
+};
+
 function requestValue(request) {
     return new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
@@ -121,6 +128,7 @@ export class CaptureStore {
 export function workTimeCapture(options) {
     return {
         ready: false, busy: false, syncing: false, offline: !navigator.onLine,
+        clockFeedback: null, _feedbackTimer: null,
         pending: 0, conflicts: 0, localBookings: [], conflictEventKey: null, conflictReason: '', error: '', active: null, context: 'internal', title: '', trainingId: '', startDialogOpen: false,
         key: null, store: null, device: null, sequence: 0, scope: '', base: null, lastConflictMessage: '', lastSyncError: '',
         _online: null, _offline: null, _pagehide: null, _pageshow: null, _visibility: null, _connection: null,
@@ -157,6 +165,8 @@ export function workTimeCapture(options) {
         },
 
         clearKey() {
+            clearTimeout(this._feedbackTimer);
+            this.clockFeedback = null;
             this._generation += 1;
             this.key = null;
             this.ready = false;
@@ -372,6 +382,29 @@ export function workTimeCapture(options) {
             return new Date(instant).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: this.active?.timezone || options.timezone });
         },
 
+        clockState(endedToday = false) {
+            if (['running', 'paused'].includes(this.active?.status)) return this.active.status;
+            if (!this.ready) return 'idle';
+            if (endedToday || this.clockFeedback?.action === 'stop') return 'completed';
+            if (this.active?.ends_at) {
+                const day = new Intl.DateTimeFormat('de-DE', { timeZone: options.timezone });
+                if (day.format(new Date(this.active.ends_at)) === day.format(this.now)) return 'completed';
+            }
+            return 'idle';
+        },
+
+        signalClockAction(action) {
+            if (!clockMessages[action] || globalThis.document?.hidden) return;
+            clearTimeout(this._feedbackTimer);
+            this.clockFeedback = { action, message: clockMessages[action] };
+            this._feedbackTimer = setTimeout(() => { this.clockFeedback = null; }, 1800);
+            try {
+                globalThis.window?.RTSound?.play('clock_' + action);
+            } catch {
+                // Audio output is optional even after a successful booking.
+            }
+        },
+
         async capture(detail) {
             if (!this.ready || !this.key || this.busy || this.conflicts) return;
             const generation = this._generation, key = this.key, scope = this.scope;
@@ -380,6 +413,7 @@ export function workTimeCapture(options) {
                 ? this.active.capture_id : null;
             this.busy = true;
             this.error = '';
+            let savedAction;
             try {
                 await navigator.locks.request('railtime-worktime:' + scope, async () => {
                     this.assertCurrent(generation);
@@ -445,11 +479,14 @@ export function workTimeCapture(options) {
                     await this.store.append({ ...encrypted, id: event.event_key, scope, sequence, status: 'pending' });
                     this.assertCurrent(generation);
                     this.sequence = sequence;
+                    savedAction = startsClock ? 'start' : action;
                     this._channel?.postMessage('changed');
                 });
                 await this.restore(generation);
                 this.assertCurrent(generation);
                 await this.sync();
+                this.assertCurrent(generation);
+                if (savedAction && !this.conflicts && !this.error) this.signalClockAction(savedAction);
             } catch (error) { if (!error.interrupted && generation === this._generation) this.error = error.message || 'Erfassung nicht gespeichert.'; }
             finally { this.busy = false; }
         },
