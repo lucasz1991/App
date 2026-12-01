@@ -1,17 +1,8 @@
 <?php
 
 return [
-    'calls_camera_effect_failed' => 'The background effect failed. Your camera is paused. Choose another mode or continue without video.',
-    'calls_camera_setup_failed' => 'Your camera could not be enabled. Restart the preview or select “No camera”.',
-    'calls_camera_view' => 'Camera view',
-    'calls_without_camera' => 'No camera',
-    'calls_camera_original' => 'Original',
+    'calls_camera_effect_failed' => 'The background could not be blurred. Your camera is off.',
     'calls_camera_blur' => 'Blur background',
-    'calls_camera_device' => 'Choose camera',
-    'calls_camera_default' => 'Default camera',
-    'calls_camera_preview_paused' => 'Your camera is paused for others. Apply to share the preview. Cancel keeps your camera off.',
-    'calls_camera_preparing' => 'Preparing camera preview…',
-    'calls_camera_retry' => 'Restart preview',
     'employee_location_onboarding_title' => 'RailTime on your business phone',
     'employee_location_onboarding_text' => 'My Workday includes instructions for installing the web app. If your company provides the location service, you can also connect your assigned phone to the Android or iPhone companion there. Location sharing is voluntary, explained and requested again each day. Time recording remains available without it.',
     'employee_location_onboarding_action' => 'Open My Workday and setup',
@@ -2238,8 +2229,6 @@ return [
     ],
 
     // Profil-Einstellungen
-    'calls_setup_camera' => 'Camera setup',
-    'calls_camera_apply' => 'Apply',
     'language_hint' => 'Interface language for this account.',
     'appearance_hint' => 'Switch between the light and dark appearance.',
     'sound_hint' => 'Turn all notification and feedback sounds on or off.',

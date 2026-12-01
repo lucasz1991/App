@@ -17,6 +17,7 @@ use App\Models\CustomerPortalAutomationProfile;
 use App\Models\CustomerPortalIdentity;
 use App\Models\CustomerPortalMembership;
 use App\Models\CustomerPortalPublication;
+use App\Models\CustomerPortalRequest;
 use App\Models\CustomerPortalSetting;
 use App\Models\CustomerPortalSubmission;
 use App\Models\EmployeeWorkModel;
@@ -120,13 +121,21 @@ class CustomerPortalIntakeTest extends TestCase
     public function test_unified_portal_only_reader_cannot_gain_decision_rights_and_grant_revocation_hides_records(): void
     {
         $submission = $this->submit();
+        $request = CustomerPortalRequest::create(['customer_id' => $this->customer->id, 'membership_id' => $this->member->id,
+            'identity_id' => $this->identity->id, 'client_uuid' => (string) Str::uuid(), 'request_hash' => str_repeat('b', 64),
+            'kind' => 'change', 'title' => 'Änderungswunsch', 'payload' => ['title' => 'Änderungswunsch'], 'status' => 'submitted']);
         Gate::define('operations.inquiries.manage', fn () => false);
         Gate::define('customers.portal.manage', fn ($user) => $user->id === $this->employee->id);
+        Gate::define('customers.portal.publish', fn ($user) => $user->id === $this->employee->id);
         DB::table('customer_portal_manager_grants')->insert(['customer_id' => $this->customer->id, 'user_id' => $this->employee->id, 'active' => true, 'abilities' => json_encode(['customers.portal.manage']), 'approved_by' => $this->author->id, 'approved_at' => now()]);
         $this->actingAs($this->employee);
-        $component = Livewire::test(UnifiedInbox::class)->assertSee('Synthetic service');
+        $component = Livewire::test(UnifiedInbox::class)->assertSee('Einreichung ansehen: Synthetic service')
+            ->assertDontSee('Angaben prüfen: Synthetic service')->assertDontSee('Änderungswunsch');
+        Livewire::test(UnifiedInbox::class)->call('openRow', $request->id * 8 + 4)->assertNotFound();
         Livewire::test(CustomerPortalManagement::class, ['tab' => 'requests', 'customerId' => $this->customer->id, 'embedded' => true, 'initialRecordId' => $submission->id, 'initialSource' => 'submission', 'modalOnly' => true])
             ->assertSet('modal', 'view-submission')->assertDontSee('Kundenrückmeldung')->call('edit', 'decision', $submission->id)->assertForbidden();
+        DB::table('customer_portal_manager_grants')->where('user_id', $this->employee->id)->update(['abilities' => json_encode(['customers.portal.manage', 'customers.portal.publish'])]);
+        $component->call('$refresh')->assertSee('Angaben prüfen: Änderungswunsch')->call('openRow', $request->id * 8 + 4)->assertSeeLivewire(CustomerPortalManagement::class);
         DB::table('customer_portal_manager_grants')->where('user_id', $this->employee->id)->update(['active' => false]);
         $component->call('select', 'submission', $submission->id)->assertNotFound();
         $this->assertSame('review', $submission->fresh()->status);

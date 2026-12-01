@@ -1,11 +1,11 @@
 import { createLocalVideoTrack, Track } from 'livekit-client';
 import { cameraCaptureOptions } from './call-media-quality.js';
 
-const abortCamera = () => new DOMException('Camera setup changed.', 'AbortError');
+const abortCamera = () => new DOMException('Camera operation changed.', 'AbortError');
 
 export function supportsNativeCameraBlur(track, platform = globalThis) {
     return Boolean(platform.MediaStreamTrackProcessor && platform.MediaStreamTrackGenerator
-        && track.getCapabilities?.().backgroundBlur?.includes(true));
+        && track?.getCapabilities?.().backgroundBlur?.includes(true));
 }
 
 // Publish a gated output. If an OS setting changes, even before the
@@ -49,14 +49,10 @@ export async function nativeCameraBlur(track, onFrame, onFailure, platform = glo
 }
 
 // Keep SDK tracks, processors and timers outside Alpine's reactive proxies.
-export function callCameraPreview(config, rawRoom, capture = createLocalVideoTrack, platform = globalThis) {
+export function callCameraTracks(config, rawRoom, capture = createLocalVideoTrack, platform = globalThis) {
     let revision = 0;
-    let preview = null;
-    let prepared = null;
     let sending = null;
-    let releaseTimer;
-    let pausePromise;
-    let preference = null;
+    let replacingInput = null;
     const loading = new Set();
 
     function release(item) {
@@ -68,6 +64,14 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
         if (item.output) item.output.enabled = false;
         item.local.detach();
         item.local.stop();
+    }
+
+    function cancelPending() {
+        revision++;
+        for (const item of loading) release(item);
+        // LiveKit can expose the new sender while its replacement is still pending.
+        replacingInput?.stop();
+        replacingInput = null;
     }
 
     async function stopSending(component, participant) {
@@ -82,7 +86,7 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
         }
     }
 
-    async function captureSelection(component, mode, deviceId, current, profile = component.effectiveCameraProfile) {
+    async function captureCamera(component, blurred, deviceId, current, profile = component.effectiveCameraProfile) {
         const options = cameraCaptureOptions(profile);
         if (deviceId) options.deviceId = { exact: deviceId };
         const local = await capture(options);
@@ -91,12 +95,11 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
         try {
             if (!current()) throw abortCamera();
             const raw = local.mediaStreamTrack;
-            component.cameraNativeBlurAvailable = config.cameraEffectsEnabled !== false && supportsNativeCameraBlur(raw, platform);
-            if (mode === 'original') {
+            if (!blurred) {
                 item.output = raw;
                 return item;
             }
-            if (mode !== 'blur' || !component.cameraNativeBlurAvailable) throw new Error('Native blur unavailable');
+            if (config.cameraEffectsEnabled === false) throw new Error('Native blur unavailable');
             let lastFrame = 0;
             let frames = 0;
             item.native = await nativeCameraBlur(raw, () => {
@@ -113,7 +116,7 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
                 throw abortCamera();
             }
             const readyBy = Date.now() + 6000;
-            // Wait for protected frames before enabling the preview or publication.
+            // Only publish once the protected output is producing frames.
             while (!item.stopped && frames < 2 && Date.now() < readyBy) {
                 if (!current()) throw abortCamera();
                 await new Promise(resolve => setTimeout(resolve, 40));
@@ -121,18 +124,9 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
             if (!current() || item.stopped || frames < 2 || !item.output || item.output === raw) throw abortCamera();
             item.fail = () => {
                 if (item.stopped) return;
-                const active = item === sending;
-                release(item);
-                if (item === preview || item === prepared || active) {
-                    component.cameraPreviewReady = false;
-                    component.cameraPreviewMessage = config.labels.effectFailed;
-                    if (active) {
-                        component.startWithVideo = false;
-                        component.cameraNeedsSetup = true;
-                        void stopSending(component, rawRoom(component.room)?.localParticipant).catch(() => {});
-                        component.toast(config.labels.effectFailed, 'warning');
-                    }
-                }
+                if (item !== sending) return release(item);
+                void stopSending(component, rawRoom(component.room)?.localParticipant).catch(() => {});
+                component.toast(config.labels.effectFailed, 'warning');
             };
             item.output.addEventListener('ended', item.fail);
             item.watchdog = setInterval(() => {
@@ -148,109 +142,49 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
     }
 
     return {
-        cameraMode: 'original',
-        cameraDeviceId: '',
-        cameraDevices: [],
-        cameraNativeBlurAvailable: false,
-        cameraPreviewReady: false,
-        cameraPreviewBusy: false,
-        cameraPreviewMessage: '',
-        cameraSelectionCommitted: false,
-        cameraNeedsSetup: false,
+        cameraBlurRequested: false,
 
-        async openCameraPreview() {
-            this.cameraMode = preference?.mode || (this.startWithVideo ? 'original' : 'off');
-            this.cameraDeviceId = preference?.deviceId || '';
-            if (this.connected) {
-                this.startWithVideo = false;
-                this.cameraNeedsSetup = true;
-            }
-            pausePromise = this.connected ? stopSending(this, rawRoom(this.room)?.localParticipant) : Promise.resolve();
-            return this.refreshCameraPreview();
+        cameraBlurAvailable() {
+            if (config.cameraEffectsEnabled === false) return false;
+            if (this.cameraBlurRequested) return true;
+            if (!this.cameraOn) return false;
+            const track = sending?.local.mediaStreamTrack
+                ?? rawRoom(this.room)?.localParticipant.getTrackPublication?.(Track.Source.Camera)?.track?.mediaStreamTrack;
+            return supportsNativeCameraBlur(track, platform);
         },
 
-        async refreshCameraPreview() {
-            const request = ++revision;
-            const current = () => request === revision && !this.disposed && !this.terminal;
-            for (const item of loading) release(item);
-            release(preview);
-            preview = null;
-            this.cameraPreviewReady = false;
-            this.cameraPreviewMessage = '';
-            this.cameraPreviewBusy = true;
-            const el = this.$refs.cameraPreviewVideo;
-            if (el) el.srcObject = null;
-            const mode = this.cameraMode;
+        async setCameraBlur(enabled) {
+            if (!this.canControlMedia || this.cameraBusy || this.profileBusy || this.audioOnly
+                || this.cameraBlurRequested === enabled || (enabled && !this.cameraBlurAvailable())) return;
+            this.cameraBlurRequested = enabled;
+            if (!this.cameraOn) return;
+
+            const room = rawRoom(this.room);
+            const generation = this.connectionGeneration;
+            this.cameraBusy = true;
             try {
-                await pausePromise;
-                if (!current()) return;
-                if (mode === 'off') { this.cameraPreviewReady = true; return; }
-                const item = await captureSelection(this, mode, this.cameraDeviceId, current);
-                if (!current()) { release(item); return; }
-                preview = item;
-                if (el) {
-                    el.srcObject = new MediaStream([item.output]);
-                    await el.play();
-                }
-                if (!current()) return;
-                this.cameraPreviewReady = true;
-                const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || [];
-                if (current()) this.cameraDevices = devices.filter(device => device.kind === 'videoinput');
+                // Stop the previous image before enabling a different privacy setting.
+                await this.disableCamera(room, { unpublish: true });
+                if (!this.isActiveRoom(room, generation) || !this.canControlMedia || this.audioOnly) return;
+                await this.enableTrack('camera');
             } catch (error) {
-                if (!current()) return;
-                release(preview);
-                preview = null;
-                this.cameraPreviewReady = false;
-                this.cameraPreviewMessage = mode === 'original' ? this.deviceErrorLabel(error, 'camera') : config.labels.effectFailed;
-            } finally {
-                if (current()) this.cameraPreviewBusy = false;
-            }
-        },
-
-        closeCameraPreview() {
-            revision++;
-            for (const item of loading) release(item);
-            release(preview);
-            preview = null;
-            this.cameraPreviewReady = false;
-            this.cameraPreviewBusy = false;
-            if (this.$refs?.cameraPreviewVideo) this.$refs.cameraPreviewVideo.srcObject = null;
-        },
-
-        async commitCameraPreview() {
-            const off = this.cameraMode === 'off';
-            if (!this.cameraPreviewReady || (!off && (!preview || preview.stopped))) return false;
-            preference = { mode: this.cameraMode, deviceId: this.cameraDeviceId };
-            this.cameraSelectionCommitted = true;
-            this.cameraNeedsSetup = off;
-            this.startWithVideo = !off;
-            release(prepared);
-            prepared = preview;
-            preview = null;
-            this.closeCameraPreview();
-            clearTimeout(releaseTimer);
-            if (off) return true;
-            if (this.connected) {
-                try {
-                    await this.enableTrack('camera');
-                    this.syncLocalMediaState();
-                } catch {
-                    this.cameraPreviewMessage = config.labels.cameraSetupFailed;
-                    return false;
+                if (this.isActiveRoom(room, generation)) {
+                    this.toast(enabled ? config.labels.effectFailed : this.deviceErrorLabel(error, 'camera'), 'warning');
                 }
-            } else {
-                releaseTimer = setTimeout(() => { release(prepared); prepared = null; }, 30000);
+            } finally {
+                if (this.isActiveRoom(room, generation)) {
+                    this.syncLocalMediaState(room);
+                    this.cameraBusy = false;
+                }
             }
-            return true;
         },
 
-        async publishCameraSelection(room, connection) {
+        async publishBlurredCamera(room, connection) {
             const request = revision;
-            const current = () => request === revision && this.isActiveRoom(room, connection) && this.canPublish && !this.leaving && !this.failed;
-            if (!current() || this.cameraNeedsSetup || !preference || preference.mode === 'off') throw abortCamera();
-            clearTimeout(releaseTimer);
-            const item = prepared && !prepared.stopped ? prepared : await captureSelection(this, preference.mode, preference.deviceId, current);
-            prepared = null;
+            const current = () => request === revision && this.isActiveRoom(room, connection) && this.canPublish
+                && this.cameraBlurRequested && !this.audioOnly && !this.leaving && !this.failed;
+            if (!current()) throw abortCamera();
+            const item = await captureCamera(this, true, '', current);
             try {
                 if (!current() || item.stopped) throw abortCamera();
                 sending = item;
@@ -266,10 +200,10 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
             }
         },
 
-        async stopConfiguredCamera(room) {
-            revision++;
-            for (const item of loading) release(item);
-            await stopSending(this, room?.localParticipant);
+        async disableCamera(room, { unpublish = false } = {}) {
+            cancelPending();
+            if (unpublish || sending || this.cameraProfileChanging) await stopSending(this, room.localParticipant);
+            else await room.localParticipant.setCameraEnabled(false);
         },
 
         async replaceCameraProfile(room, connection, publication, profile) {
@@ -279,25 +213,22 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
             const previousOutput = track.mediaStreamTrack;
             const request = revision;
             const current = () => request === revision && this.isActiveRoom(room, connection)
-                && this.canControlMedia && this.cameraOn && !this.deviceSettingsOpen && !this.audioOnly
+                && this.canControlMedia && this.cameraOn && !this.audioOnly
                 && !publication.isMuted && participant.getTrackPublication(Track.Source.Camera)?.track === track
                 && sending === previous && !previous?.stopped;
-            if (!current() || track.getProcessor?.()
-                || (this.cameraSelectionCommitted && previous?.output !== previousOutput)) throw abortCamera();
-            const mode = preference?.mode || 'original';
+            if (!current() || track.getProcessor?.() || (previous && previous.output !== previousOutput)) throw abortCamera();
             const deviceId = previous?.local.mediaStreamTrack.getSettings?.().deviceId
-                || preference?.deviceId || previousOutput.getSettings?.().deviceId || '';
-            const next = await captureSelection(this, mode, deviceId, current, profile);
+                || previousOutput.getSettings?.().deviceId || '';
+            const next = await captureCamera(this, this.cameraBlurRequested, deviceId, current, profile);
             // Keep the candidate under lifecycle control until the SDK finishes replacing
             // the sender. Closing the room or losing permission stops it even mid-swap.
             loading.add(next);
             try {
                 if (!current() || next.stopped) throw abortCamera();
+                if (!previous) replacingInput = previousOutput;
                 await track.replaceTrack(next.output, { userProvidedTrack: true });
                 if (!current() || next.stopped) throw abortCamera();
                 sending = next;
-                preference = { mode, deviceId };
-                this.cameraSelectionCommitted = true;
                 if (previous) release(previous);
                 else previousOutput.stop();
             } catch (error) {
@@ -305,8 +236,6 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
                 // replacement from raw capture or bring back a superseded camera.
                 if (track.mediaStreamTrack === next.output || track.sender?.track === next.output) {
                     if (current()) {
-                        this.cameraNeedsSetup = true;
-                        this.startWithVideo = false;
                         await stopSending(this, participant);
                     }
                     if (previous && sending === previous) {
@@ -318,17 +247,15 @@ export function callCameraPreview(config, rawRoom, capture = createLocalVideoTra
                 }
                 throw error;
             } finally {
+                if (replacingInput === previousOutput) replacingInput = null;
                 loading.delete(next);
                 if (sending !== next) release(next);
             }
         },
 
-        disposeCameraPreview() {
-            this.closeCameraPreview();
-            clearTimeout(releaseTimer);
-            release(prepared);
+        disposeCameraTracks() {
+            cancelPending();
             release(sending);
-            prepared = null;
             sending = null;
         },
     };

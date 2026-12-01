@@ -4,6 +4,17 @@
         <h2>Meine Arbeitszeit</h2>
         <span class="rt-clock-transfer" role="status" aria-atomic="true" wire:ignore><span class="sr-only">Übertragung: </span><span x-text="transferStatus()"></span></span>
     </header>
+    <details class="ops-muted" x-show="localBookings.length" x-cloak wire:ignore>
+        <summary>Buchungen auf diesem Gerät</summary>
+        <ul class="space-y-1">
+            <template x-for="booking in localBookings" :key="booking.id">
+                <li><strong x-text="({start_day:'Arbeitsbeginn',start:'Arbeitsbeginn',start_duty:'Dienstbeginn',attach_duty:'Dienst zugeordnet',pause:'Pause',resume:'Fortsetzen',stop:'Arbeitsende',activity:'Tätigkeitswechsel',submit:'Einreichung'})[booking.action] || 'Buchung'"></strong>
+                    <span x-text="booking.at ? new Date(booking.at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:booking.timezone}) : ''"></span>
+                    · <span x-text="booking.conflict ? 'Zeitprüfung erforderlich' : (syncing ? 'Wird abgeglichen' : 'Übertragung ausstehend')"></span>
+                </li>
+            </template>
+        </ul>
+    </details>
     <p class="ops-errors" role="alert" x-show="error" x-text="error" x-cloak wire:ignore></p>
     <div class="rt-clock-conflict" x-show="conflicts > 0" x-cloak wire:ignore>
         <div><strong>Die Zeitprüfung klärt diese Erfassung.</strong><p>Weitere Uhraktionen auf diesem Gerät sind bis zur Klärung gesperrt. <span x-text="conflictReason"></span></p>
@@ -15,7 +26,7 @@
         <div>
             <p class="rt-day-clock__state"><i class="far fa-clock" aria-hidden="true"></i>{{ ($clockEndedToday ?? false) ? 'Arbeitszeit beendet' : 'Noch nicht gestartet' }}</p>
             @if(isset($clockTargetMinutes))
-                <p class="rt-day-clock__meta">Heute sind {{ \App\Support\Operations\OperationsDateTime::duration($clockTargetMinutes * 60) }} geplant.</p>
+                <p class="rt-day-clock__meta">Tages-Soll laut Arbeitsmodell: {{ \App\Support\Operations\OperationsDateTime::duration($clockTargetMinutes * 60) }}</p>
             @else
                 <p class="rt-day-clock__meta">Für heute ist kein Tages-Soll hinterlegt.</p>
             @endif

@@ -52,6 +52,22 @@ class WorkTimeEntry extends Model
         return $this->events()->where('kind', 'duty_start');
     }
 
+    public function reviewedDuties(): array
+    {
+        $duties = $this->plan_snapshot['day_review']['duties'] ?? [];
+        if (! $duties || ! collect($duties)->contains(fn ($duty) => ! isset($duty['planned_starts_at'], $duty['planned_ends_at']))) {
+            return $duties;
+        }
+        // Older confirmed days may still have the published times in the original duty-start event.
+        $marks = $this->dutyStarts->pluck('data')->keyBy('assignment_id');
+        foreach ($duties as &$duty) {
+            $mark = $marks->get($duty['assignment_id'] ?? null);
+            $duty += ['planned_starts_at' => $mark['planned_starts_at'] ?? null, 'planned_ends_at' => $mark['planned_ends_at'] ?? null];
+        }
+
+        return $duties;
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(WorkTimeRevision::class);

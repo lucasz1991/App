@@ -253,6 +253,26 @@ class WorkTimeService
         }, 3);
     }
 
+    public function deviatesFromPlan(WorkTimeEntry $entry): bool
+    {
+        $plan = $entry->plan_snapshot;
+        if ($entry->ends_at && isset($plan['starts_at'], $plan['ends_at']) && (! $entry->starts_at->equalTo(CarbonImmutable::parse($plan['starts_at'])) || ! $entry->ends_at->equalTo(CarbonImmutable::parse($plan['ends_at'])) || $entry->pause_seconds !== (int) ($plan['planned_break_minutes'] ?? 0) * 60)) {
+            return true;
+        }
+        foreach ($entry->reviewedDuties() as $duty) {
+            if (! $duty['performed']) {
+                return true;
+            }
+            if (isset($duty['planned_starts_at'], $duty['planned_ends_at'], $duty['starts_at'], $duty['ends_at']) &&
+                (! CarbonImmutable::parse($duty['starts_at'])->equalTo(CarbonImmutable::parse($duty['planned_starts_at'])) ||
+                 ! CarbonImmutable::parse($duty['ends_at'])->equalTo(CarbonImmutable::parse($duty['planned_ends_at'])))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function warnings(WorkTimeEntry $entry): array
     {
         $rules = $entry->plan_snapshot['rules'] ?? [];
@@ -264,8 +284,7 @@ class WorkTimeService
         if ($duration > ($rules['break_after_minutes'] ?? PHP_INT_MAX) && $entry->pause_seconds < ($rules['minimum_break_minutes'] ?? 0) * 60) {
             $warnings[] = 'Pause unterschritten';
         }
-        $plan = $entry->plan_snapshot;
-        if ($entry->ends_at && isset($plan['starts_at'], $plan['ends_at']) && (! $entry->starts_at->equalTo(CarbonImmutable::parse($plan['starts_at'])) || ! $entry->ends_at->equalTo(CarbonImmutable::parse($plan['ends_at'])) || $entry->pause_seconds !== (int) ($plan['planned_break_minutes'] ?? 0) * 60)) {
+        if ($this->deviatesFromPlan($entry)) {
             $warnings[] = 'Planabweichung';
         }
         if (($entry->work_context ?? 'shift') !== 'shift' && ! $rules) {

@@ -24,7 +24,7 @@
             target?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
         });">
     <div class="rt-intake-drawer__navigation">
-        <x-operations.panel.tabs class="rt-intake-drawer__tabs" label="Eingang bearbeiten" :id-prefix="'intake-drawer-'.$this->getId()" action="setDetailTab" model="detailTab" :active="$detailTab" :tabs="['review' => ['label' => 'Bearbeiten', 'icon' => 'far fa-pen'], 'sources' => ['label' => 'Original & Anlagen', 'icon' => 'far fa-paperclip'], 'communication' => ['label' => 'Verlauf', 'icon' => 'far fa-history'], 'details' => ['label' => 'Details', 'icon' => 'far fa-list']]" />
+        <x-operations.panel.tabs class="rt-intake-drawer__tabs" label="Eingang bearbeiten" :id-prefix="'intake-drawer-'.$this->getId()" action="setDetailTab" model="detailTab" :active="$detailTab" :tabs="['review' => ['label' => 'Bearbeiten', 'icon' => 'far fa-pen'], 'sources' => ['label' => 'Original & Anlagen', 'compactLabel' => 'Original', 'icon' => 'far fa-paperclip'], 'communication' => ['label' => 'Verlauf', 'icon' => 'far fa-history'], 'details' => ['label' => 'Prüfen', 'icon' => 'far fa-clipboard-check']]" />
     </div>
 
     <header class="rt-intake-drawer__context">
@@ -35,8 +35,6 @@
             <div class="rt-intake-drawer__customer-identity"><span>Kunde</span><strong>{{ $selected->customer?->company_name ?: 'Noch nicht zugeordnet' }}</strong></div>
         </section>
     </header>
-
-    @if($drawerState['stale'])<div class="rt-intake-drawer__notice" role="status">Dieser Eingang oder seine Einstellungen wurden inzwischen geändert. Vor einer Änderung den aktuellen Stand laden.</div>@endif
 
     @include('livewire.operations.partials.ai-intake-drawer-review')
     @include('livewire.operations.partials.ai-intake-drawer-details')

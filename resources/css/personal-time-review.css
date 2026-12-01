@@ -56,3 +56,37 @@
     .rt-time-review__missing-row { flex-wrap:wrap; }
     .rt-time-review__missing-row>div { flex:1 1 140px; }
 }
+
+.rt-time-review__records { display: flex; flex-direction: column; min-height: 0; }
+.rt-time-review__records > .rt-viewport-pager { min-height: 200px; }
+.rt-time-review__list { margin: 0; }
+.rt-time-review__filters { flex: 0 0 auto; }
+.rt-time-review__filters .rt-ui-button { min-height: 44px; padding-inline: 10px; font-size: 12px; }
+.rt-time-review__period-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rt-time-review__period-fields > .ops-actions { grid-column: 1 / -1; }
+.rt-time-review__issues-trigger { color: var(--personal-signal); background: var(--personal-signal-soft); border-color: transparent; }
+.rt-time-review__missing { margin: 0; }
+.rt-time-review__missing-row p { font-size: 12px; }
+@media(max-width:767.98px) {
+    .rt-personal-work .rt-time-review { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 10px; }
+    .rt-time-review__heading { flex: 0 0 auto; }
+    .rt-time-review__heading h2 { font-size: 16px; }
+    .rt-time-review__heading .rt-time-review__export { margin-left: auto; }
+    .rt-time-review__records { flex: 1 1 0; min-height: 0; padding: 12px; }
+    .rt-time-review__records > .rt-viewport-pager { min-height: 0; }
+    .rt-time-review__filters { gap: 6px; }
+    .rt-time-review__filters h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .rt-time-review__status { min-width: 0; flex: 1 1 100px; }
+    .rt-time-review__status .rt-ui-select { font-size: 13px; }
+    .rt-time-review__period-trigger { flex: 1 1 auto; justify-content: flex-start; }
+    .rt-time-review__issues-trigger { flex: 0 0 auto; }
+    .rt-time-review #personal-time-clock { flex: 0 0 auto; max-height: 32dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .rt-time-entry { gap: 6px; padding-block: 10px; }
+    .rt-time-entry__main h3 { font-size: 14px; }
+    .rt-time-entry__meta { margin-top: 2px; font-size: 12px; line-height: 1.45; }
+    .rt-time-entry .ops-actions { gap: 6px; flex-wrap: wrap; }
+    .rt-time-entry .ops-actions .rt-ui-button { min-height: 44px; padding-inline: 8px; font-size: 12px; }
+    .rt-time-entry .ops-actions:empty { display: none; }
+    .rt-time-review__legacy { flex: 0 0 auto; align-self: flex-start; min-height: 44px; font-size: 12px; }
+}
+@media(max-width:420px) { .rt-time-review__period-fields { grid-template-columns: minmax(0, 1fr); } }

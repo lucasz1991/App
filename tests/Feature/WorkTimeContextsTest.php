@@ -13,6 +13,7 @@ use App\Models\WorkTimeEntry;
 use App\Services\Operations\ShiftAssignmentService;
 use App\Services\Operations\ShiftSchedulingService;
 use App\Services\Operations\WorkTimeCaptureService;
+use App\Services\Operations\WorkTimeDayReviewService;
 use App\Services\Operations\WorkTimeExtensionService;
 use App\Services\Operations\WorkTimeService;
 use Carbon\CarbonImmutable;
@@ -97,6 +98,30 @@ class WorkTimeContextsTest extends TestCase
         $this->assertSame(600, $ended->netSeconds());
         $this->expectException(ValidationException::class);
         $service->clock($day->id, 2, 'submit', (string) Str::uuid(), $this->employee);
+    }
+
+    public function test_confirmed_overnight_duty_keeps_four_hours_and_its_original_plan(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-05-12T18:00:00Z'));
+        $assignment = $this->duty();
+        $times = app(WorkTimeService::class);
+        $this->travel(2)->hours();
+        $day = $times->startDuty($assignment->id, 2, (string) Str::uuid(), $this->employee, mustStartNew: true);
+        $this->travel(4)->hours();
+        $ended = $times->clock($day->id, $day->revision, 'stop', (string) Str::uuid(), $this->employee);
+        $review = app(WorkTimeDayReviewService::class);
+        $draft = $review->draft($ended);
+        $confirmed = $review->confirm($ended->id, $ended->revision, $draft['basis'], $draft['fields'], (string) Str::uuid(), $this->employee);
+        $this->assertSame(14400, $confirmed->netSeconds());
+        $duty = $confirmed->reviewedDuties()[0];
+        $this->assertSame(14400, $duty['seconds']);
+        $this->assertSame(0, $confirmed->plan_snapshot['day_review']['standard_seconds']);
+        $this->assertSame('2027-05-13T00:00:00+00:00', $duty['planned_ends_at']);
+        $this->assertFalse($times->deviatesFromPlan($confirmed));
+        $legacy = $confirmed->plan_snapshot;
+        unset($legacy['day_review']['duties'][0]['planned_starts_at'], $legacy['day_review']['duties'][0]['planned_ends_at']);
+        $confirmed->plan_snapshot = $legacy;
+        $this->assertTrue(CarbonImmutable::parse($duty['planned_ends_at'])->equalTo(CarbonImmutable::parse($confirmed->reviewedDuties()[0]['planned_ends_at'])));
     }
 
     public function test_paused_or_stale_clocks_and_a_competing_fresh_duty_start_do_not_take_over_the_session(): void

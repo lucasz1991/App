@@ -1,5 +1,5 @@
 @section('title', $definition['label'])
-<x-ui.page :title="$area === 'work' ? null : $definition['label']" :auto-intro="false" :class="$area === 'work' ? 'rt-personal-workspace-page rt-workday-page' : 'rt-personal-workspace-page'" content-class="rt-personal-workspace-content">
+<x-ui.page :title="$area === 'work' ? null : $definition['label']" :auto-intro="false" :class="in_array($area, ['work', 'absences'], true) ? 'rt-personal-workspace-page rt-workday-page' : 'rt-personal-workspace-page'" content-class="rt-personal-workspace-content">
     @if($area === 'work')
         <div x-data style="display: contents" data-workday-title>
             <template x-teleport="[data-topbar-page-title]">

@@ -7,15 +7,17 @@
             @include('livewire.operations.partials.ai-intake-page-list')
         @endunless
         <x-operations.modal wire:model.live="captureOpen" title="Eingang erfassen" max-width="3xl">
-            <x-operations.feedback :show-offline="false" />
-            @include('livewire.operations.partials.ai-intake-composer', ['composerMode' => 'capture', 'maxCharacters' => 20000, 'maxAttachmentCount' => $limits['max_attachment_count'], 'maxAudioKilobytes' => $limits['max_audio_kilobytes']])
+            @if($captureOpen || !$modalOnly || !$selectedId)
+                <x-operations.feedback :show-offline="false" />
+                @include('livewire.operations.partials.ai-intake-composer', ['composerMode' => 'capture', 'maxCharacters' => 20000, 'maxAttachmentCount' => $limits['max_attachment_count'], 'maxAudioKilobytes' => $limits['max_audio_kilobytes']])
+            @endif
         </x-operations.modal>
         <x-operations.modal wire:model.live="detailOpen" title="Eingang bearbeiten" max-width="4xl" variant="drawer">
-            @if($selected)
+            @if($detailOpen && $selected)
                 @include('livewire.operations.partials.ai-intake-drawer')
             @endif
             <x-slot:footer>
-                @if($selected)
+                @if($detailOpen && $selected)
                     @include('livewire.operations.partials.ai-intake-drawer-footer')
                 @endif
             </x-slot:footer>

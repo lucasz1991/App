@@ -52,6 +52,11 @@
 .rt-activity-dialog__options h4 { margin: 0 0 .3rem; font-size: .85rem; color: var(--rt-act-muted); font-weight: 650; }
 .rt-activity-dialog__options section button { color: inherit; display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: start; min-height: 2.85rem; padding: .55rem .55rem; border-bottom: 1px solid var(--rt-act-line); }
 .rt-activity-dialog__options section button > :last-child { font-size: .8rem; color: var(--rt-act-muted); }
+.rt-activity-dialog__row { display: flex; align-items: stretch; }
+.rt-activity-dialog__row > [data-activity-choice] { flex: 1; min-width: 0; }
+.rt-activity-dialog__row > .rt-activity-dialog__pin { width: auto; min-width: 4.5rem; justify-content: center; }
+.rt-activity-dialog__pin[aria-pressed="true"], .rt-clock-activities__quick button:disabled { background: var(--rt-act-soft); }
+.rt-activity-dialog__pin:disabled { opacity: .58; }
 .rt-activity-dialog__empty { display: grid; justify-items: start; padding: 1rem .1rem; }
 @media (max-width: 699px) {
     .rt-activity-dialog { inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 88dvh; border-radius: 1rem 1rem 0 0; }

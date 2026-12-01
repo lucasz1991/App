@@ -1,5 +1,5 @@
 @php($clockKinds = \Illuminate\Support\Arr::except(\App\Services\Operations\WorkTimeActivityService::KINDS, ['break']))
-<div class="rt-clock-activities" wire:ignore x-data="rtWorkClockActivities(@js($clockKinds))" x-id="['activity-dialog-title', 'activity-search']"
+<div class="rt-clock-activities" wire:ignore x-data="rtWorkClockActivities(@js($clockKinds), @js($clockPins ?? []))" x-id="['activity-dialog-title', 'activity-search']"
     x-effect="if (active?.status !== 'running' && $refs.activityDialog?.open) $refs.activityDialog.close()">
     <p class="rt-clock-activities__resume" x-show="active?.status === 'paused' && labels[active?.previous_kind]" x-cloak>
         Weiter mit <strong x-text="labels[active?.previous_kind]"></strong>
@@ -14,9 +14,12 @@
             <button type="button" class="rt-clock-activities__text" x-ref="activityCorrection" x-show="active?.can_correct_activity" x-cloak
                 :disabled="busy || !ready || conflicts > 0" @click="openActivities(true)">Korrigieren</button>
         </div>
+        <p class="rt-clock-activities__caption" x-show="pins.length">Angeheftet</p>
         <div class="rt-clock-activities__quick">
-            <template x-for="kind in (quickKinds.length ? quickKinds : recentKinds)" :key="kind">
-                <button type="button" :disabled="busy || !ready || conflicts > 0" @click="chooseActivity(kind)" x-text="labels[kind]"></button>
+            <template x-for="kind in (pins.length ? pins : (quickKinds.length ? quickKinds : recentKinds))" :key="kind">
+                <button type="button" :disabled="busy || !ready || conflicts > 0 || active?.kind === kind" @click="chooseActivity(kind)">
+                    <span x-text="labels[kind]"></span><span x-show="active?.kind === kind"> · Aktuell</span>
+                </button>
             </template>
             <button type="button" class="rt-clock-activities__picker" x-ref="activityPicker" :disabled="busy || !ready || conflicts > 0"
                 aria-haspopup="dialog" @click="openActivities()"><i class="far fa-search" aria-hidden="true"></i> Alle Tätigkeiten</button>
@@ -44,12 +47,19 @@
                     <section x-show="group.kinds.length">
                         <h4 x-text="group.title"></h4>
                         <template x-for="kind in group.kinds" :key="kind">
+                            <div class="rt-activity-dialog__row">
                             <button type="button" data-activity-choice :disabled="busy || !ready || conflicts > 0 || active?.kind === kind"
                                 @click="chooseActivity(kind)">
                                 <span x-text="labels[kind]"></span>
                                 <span x-show="active?.kind === kind"><i class="far fa-check" aria-hidden="true"></i> Aktuell</span>
                                 <i x-show="active?.kind !== kind" class="far fa-chevron-right" aria-hidden="true"></i>
                             </button>
+                            <button type="button" class="rt-activity-dialog__pin" :aria-pressed="pins.includes(kind)"
+                                :aria-label="labels[kind] + (pins.includes(kind) ? ' lösen' : ' anheften')"
+                                :disabled="offline || savingPin || (!pins.includes(kind) && pins.length >= 3)" @click="togglePin(kind)">
+                                <span x-text="pins.includes(kind) ? 'Lösen' : 'Anheften'"></span>
+                            </button>
+                            </div>
                         </template>
                     </section>
                 </template>
@@ -58,6 +68,7 @@
                     <button class="rt-clock-activities__text" type="button" @click="search = ''; $refs.activitySearch.focus()">Suche zurücksetzen</button>
                 </p>
             </div>
+            <p class="rt-activity-dialog__hint" role="status" x-text="pinNotice || (offline ? 'Anheften ist online möglich.' : pins.length + ' von 3 Tätigkeiten angeheftet')"></p>
             <p class="rt-activity-dialog__hint" x-text="correcting ? 'Die Auswahl korrigiert den laufenden Abschnitt ab seinem bisherigen Beginn.' : 'Die Auswahl startet den Abschnitt ab jetzt.'"></p>
         </div>
     </dialog>

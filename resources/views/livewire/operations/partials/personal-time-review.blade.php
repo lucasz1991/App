@@ -1,7 +1,10 @@
 @php
     $periodCaption = \Carbon\CarbonImmutable::parse($timeFrom)->format('d.m.Y').' – '.\Carbon\CarbonImmutable::parse($timeUntil)->format('d.m.Y');
 @endphp
-<div class="rt-time-review" x-data data-personal-time-review>
+@php($openTimeCount = $timeCompleteness ? count($timeCompleteness['missing_shift_times']) + count($timeCompleteness['missing_training_times'] ?? []) + count($timeCompleteness['unfinished_times']) : 0)
+<div class="rt-time-review" x-data data-personal-time-review
+    x-on:personal-time-issues-opened.window="$wire.set('timeIssuesOpen', true)"
+    x-on:personal-time-period-applied.window="$wire.set('timePeriodOpen', false)">
     <header class="rt-time-review__heading">
         <h2>Meine Zeiten</h2>
         <details class="rt-time-review__export"
@@ -20,52 +23,7 @@
     <div id="personal-time-clock" tabindex="-1">
         @include('livewire.operations.partials.personal-clock', ['compactActionClock' => true])
     </div>
-    <section class="rt-time-review__records" id="personal-time-issues" tabindex="-1"
-        x-on:personal-time-issues-opened.window="$nextTick(() => $el.focus())">
-        @if($timeCompleteness && !$timeCompleteness['complete'])
-            <section class="rt-time-review__missing" aria-label="Offene Zeitmeldungen">
-                <header><h3>Offene Zeitmeldungen</h3><x-ui.badge size="sm">{{ count($timeCompleteness['missing_shift_times']) + count($timeCompleteness['missing_training_times'] ?? []) + count($timeCompleteness['unfinished_times']) }}</x-ui.badge></header>
-                @foreach($timeCompleteness['missing_shift_times'] as $missing)
-                    @php($manualDuty = $manualAssignments->firstWhere('id', $missing['assignment_id']))
-                    <div class="rt-time-review__missing-row" wire:key="missing-shift-{{ $missing['assignment_id'] }}">
-                        <div><strong>{{ $missing['title'] }}</strong><p>{{ \Carbon\CarbonImmutable::parse($missing['starts_at'])->setTimezone($displayTimezone)->format('d.m.Y · H:i') }} · Dienst ohne Zeitmeldung</p>
-                            @unless($manualDuty)<p>Bitte den veröffentlichten Dienststand mit der Disposition prüfen.</p>@endunless
-                        </div>
-                        @if($manualDuty)
-                            <x-ui.buttons.button-basic wire:click="openManualAssignment({{ $manualDuty->id }}, {{ $manualDuty->plan_revision }})" wire:loading.attr="disabled">Zeit nachtragen</x-ui.buttons.button-basic>
-                        @endif
-                    </div>
-                @endforeach
-                @foreach($timeCompleteness['missing_training_times'] ?? [] as $missing)
-                    <div class="rt-time-review__missing-row" wire:key="missing-training-{{ $missing['training_session_id'] }}">
-                        <div><strong>{{ $missing['title'] }}</strong><p>{{ \Carbon\CarbonImmutable::parse($missing['starts_at'])->setTimezone($displayTimezone)->format('d.m.Y') }} · Schulung ohne Zeitmeldung</p></div>
-                        <x-ui.buttons.button-basic wire:click="openTrainingManual({{ $missing['training_session_id'] }})" wire:loading.attr="disabled">Zeit nachtragen</x-ui.buttons.button-basic>
-                    </div>
-                @endforeach
-                @foreach($timeCompleteness['unfinished_times'] as $unfinished)
-                    <div class="rt-time-review__missing-row" wire:key="unfinished-time-{{ $unfinished['id'] }}">
-                        <div><strong>{{ $unfinished['title'] }}</strong>
-                            <p>{{ \Carbon\CarbonImmutable::parse($unfinished['starts_at'])->setTimezone($displayTimezone)->format('d.m.Y · H:i') }} · {{ $timeFilterOptions[$unfinished['status']] }}</p>
-                            @if(filled($unfinished['review_note']))<p>{{ $unfinished['review_note'] }}</p>@endif
-                        </div>
-                        @if(($unfinished['day_clock'] ?? false) && in_array($unfinished['status'], ['completed', 'returned'], true))
-                            <x-ui.buttons.button-basic wire:click="openDayReview({{ $unfinished['id'] }})">Tagesbeleg prüfen</x-ui.buttons.button-basic>
-                        @elseif($unfinished['status'] === 'returned')
-                            <x-ui.buttons.button-basic wire:click="editTime({{ $unfinished['id'] }}, {{ $unfinished['revision'] }})">Korrigieren</x-ui.buttons.button-basic>
-                        @elseif($unfinished['status'] === 'completed')
-                            @if($unfinished['capture_id'])
-                                @php($submitAction = '$dispatch(\'work-clock\', '.\Illuminate\Support\Js::from(['action' => 'submit', 'entry_capture_id' => $unfinished['capture_id'], 'revision' => $unfinished['revision'], 'timezone' => $unfinished['timezone']]).')')
-                                <x-ui.buttons.button-basic :x-on:click="$submitAction" x-bind:disabled="busy || !ready || conflicts > 0">Zur Prüfung einreichen</x-ui.buttons.button-basic>
-                            @else
-                                <x-ui.buttons.button-basic wire:click="clock({{ $unfinished['id'] }}, {{ $unfinished['revision'] }}, 'submit')" wire:loading.attr="disabled">Zur Prüfung einreichen</x-ui.buttons.button-basic>
-                            @endif
-                        @else
-                            <a href="#personal-time-clock" class="rt-time-review__clock-link">Zur Arbeitsuhr</a>
-                        @endif
-                    </div>
-                @endforeach
-            </section>
-        @endif
+    <section class="rt-time-review__records" id="personal-time-issues" tabindex="-1">
         <div class="rt-time-review__filters"
             x-on:personal-time-status-applied.window="$nextTick(() => { if (document.activeElement === document.body) $el.querySelector('#personal-time-status')?.focus({preventScroll:true}) })">
             <h3>Zeitmeldungen</h3>
@@ -75,11 +33,29 @@
                     @foreach($timeFilterOptions as $status => $label)<option value="{{ $status }}">{{ $label }}</option>@endforeach
                 </x-ui.forms.select>
             </div>
-            <details class="rt-time-review__period" @if($errors->has('timePeriod.*')) open @endif
-                x-on:keydown.escape="if ($el.open) { $event.preventDefault(); $event.stopPropagation(); $el.open = false; $el.querySelector('summary').focus(); $wire.cancelTimePeriod() }"
-                x-on:personal-time-period-applied.window="$el.open = false; $el.querySelector('summary').focus()">
-                <summary><i class="far fa-calendar" aria-hidden="true"></i> {{ $periodCaption }}</summary>
-                <form wire:submit="applyTimePeriod" class="rt-time-review__period-form">
+            <x-ui.buttons.button-basic mode="link" class="rt-time-review__period-trigger" wire:click="openTimePeriod" wire:loading.attr="disabled"><i class="far fa-calendar" aria-hidden="true"></i>{{ $periodCaption }}</x-ui.buttons.button-basic>
+            @if($openTimeCount > 0)<x-ui.buttons.button-basic class="rt-time-review__issues-trigger" wire:click="$set('timeIssuesOpen',true)">{{ $openTimeCount }} offen <i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>@endif
+        </div>
+        <x-operations.viewport-pager :id="'employee-times-'.$timeFilter.'-'.$timeFrom.'-'.$timeUntil" label="Zeitmeldungen" :paginator="$times" page-size="3" desktop-size="6" min-item-height="108">
+        <div class="rt-time-review__list" aria-label="Meine Zeitmeldungen" data-viewport-items>
+            @forelse($times as $item)
+                <article wire:key="personal-time-{{ $item->id }}" class="rt-time-review__item" data-viewport-item>@include('components.tables.rows.personal.time-row')</article>
+            @empty
+                <div class="rt-time-review__empty"><i class="far fa-clock" aria-hidden="true"></i><h3>{{ $timeFilter === 'all' ? 'Noch keine Zeiten in diesem Zeitraum' : 'Keine passenden Zeitmeldungen' }}</h3><p>Wähle einen anderen Zeitraum oder Status.</p>
+                    @if($workTimeReady)<x-ui.buttons.button-basic wire:click="openGeneralManual">Zeit nachtragen</x-ui.buttons.button-basic>@endif
+                </div>
+            @endforelse
+        </div>
+        </x-operations.viewport-pager>
+    </section>
+    @if($workTimeReady)<livewire:operations.work-time-capture-review :personal="true" />@endif
+    @if($manualAssignments->isNotEmpty())<x-ui.buttons.button-basic class="rt-time-review__legacy" wire:click="openForm('manual')">Andere Dienstzeit nachtragen</x-ui.buttons.button-basic>@endif
+    <x-operations.modal wire:model.live="timeIssuesOpen" title="Offene Zeitmeldungen" :id="'employee-time-issues-'.$this->getId()">
+        <div x-on:click.capture="if ($event.target.closest('button,a')) $wire.timeIssuesOpen = false">@include('livewire.operations.partials.personal-time-issues')</div>
+        <x-slot:footer><x-ui.buttons.button-basic wire:click="$set('timeIssuesOpen',false)">Schließen</x-ui.buttons.button-basic></x-slot:footer>
+    </x-operations.modal>
+    <x-operations.modal wire:model.live="timePeriodOpen" title="Zeitraum auswählen" :id="'employee-time-period-'.$this->getId()">
+                <form id="employee-time-period-form-{{ $this->getId() }}" wire:submit="applyTimePeriod" class="rt-time-review__period-fields rt-personal-form">
                     @foreach(['from' => 'Von', 'until' => 'Bis'] as $key => $label)
                         <div>
                             <x-ui.forms.label :for="'employee-time-'.$key" :value="$label"/>
@@ -88,26 +64,13 @@
                             <x-ui.forms.input-error :for="'timePeriod.'.$key"/>
                         </div>
                     @endforeach
-                    <div class="ops-actions">
-                        <x-ui.buttons.button-basic type="submit" mode="primary" wire:loading.attr="disabled">Anwenden</x-ui.buttons.button-basic>
-                        <x-ui.buttons.button-basic type="button" wire:click="cancelTimePeriod">Abbrechen</x-ui.buttons.button-basic>
-                    </div>
+
                 </form>
-            </details>
-        </div>
-        <div class="rt-time-review__list" aria-label="Meine Zeitmeldungen">
-            @forelse($times as $item)
-                <article wire:key="personal-time-{{ $item->id }}" class="rt-time-review__item">@include('components.tables.rows.personal.time-row')</article>
-            @empty
-                <div class="rt-time-review__empty"><i class="far fa-clock" aria-hidden="true"></i><h3>{{ $timeFilter === 'all' ? 'Noch keine Zeiten in diesem Zeitraum' : 'Keine passenden Zeitmeldungen' }}</h3><p>Wähle einen anderen Zeitraum oder Status.</p>
-                    @if($workTimeReady)<x-ui.buttons.button-basic wire:click="openGeneralManual">Zeit nachtragen</x-ui.buttons.button-basic>@endif
-                </div>
-            @endforelse
-        </div>
-        <x-tables.pagination :paginator="$times" label="Zeitseiten" />
-    </section>
-    @if($workTimeReady)<livewire:operations.work-time-capture-review :personal="true" />@endif
-    @if($manualAssignments->isNotEmpty())<x-ui.buttons.button-basic class="rt-time-review__legacy" wire:click="openForm('manual')">Andere Dienstzeit nachtragen</x-ui.buttons.button-basic>@endif
+        <x-slot:footer><div class="rt-employee-form__actions">
+            <x-ui.buttons.button-basic type="button" wire:click="cancelTimePeriod">Abbrechen</x-ui.buttons.button-basic>
+            <x-ui.buttons.button-basic type="submit" form="employee-time-period-form-{{ $this->getId() }}" mode="primary" wire:loading.attr="disabled">Anwenden</x-ui.buttons.button-basic>
+        </div></x-slot:footer>
+    </x-operations.modal>
     @include('livewire.operations.partials.personal-time-forms')
     <x-operations.modal wire:model="sectionsOpen" title="Tatsächliche Arbeitsabschnitte">@if($sectionsOpen && $sectionsId)<livewire:operations.work-time-sections :entry-id="$sectionsId" :key="'time-sections-'.$sectionsId" />@endif</x-operations.modal>
 </div>

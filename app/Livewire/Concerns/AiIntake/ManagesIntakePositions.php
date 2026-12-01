@@ -157,15 +157,33 @@ trait ManagesIntakePositions
     /** Presentation only. The workflow services still validate every write. */
     private function proposalNeedsCorrection(array $payload): bool
     {
+        return $this->proposalCorrectionHint($payload) !== null;
+    }
+
+    private function proposalCorrectionHint(array $payload): ?string
+    {
         $demand = $payload['demand'] ?? [];
         foreach (['title', 'starts_at', 'ends_at', 'timezone', 'location_name', 'role_name', 'required_staff'] as $field) {
             if (! filled($demand[$field] ?? null)) {
-                return true;
+                return 'Für die Übernahme fehlt die Angabe „'.self::FIELD_LABELS[$field].'“.';
             }
         }
+        if (! empty($payload['missing_fields'])) {
+            foreach ((array) $payload['missing_fields'] as $field) {
+                if (is_string($field) && isset(self::FIELD_LABELS[$field])) {
+                    return 'Bitte „'.self::FIELD_LABELS[$field].'“ für diese Leistung prüfen.';
+                }
+            }
 
-        return ! empty($payload['missing_fields']) || ! empty($payload['unmapped_requirements'])
-            || (($payload['assumptions']['required_staff']['basis'] ?? '') === 'default'
-                && empty($payload['review_confirmation']['actor_id']));
+            return 'Für diese Leistung sind noch Angaben offen.';
+        }
+        if (! empty($payload['unmapped_requirements'])) {
+            return 'Für diese Leistung sind noch Qualifikationen zuzuordnen.';
+        }
+        if (($payload['assumptions']['required_staff']['basis'] ?? '') === 'default' && empty($payload['review_confirmation']['actor_id'])) {
+            return 'Der vorgeschlagene Personalbedarf muss noch bestätigt werden.';
+        }
+
+        return null;
     }
 }

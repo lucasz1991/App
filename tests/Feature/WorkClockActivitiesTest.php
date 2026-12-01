@@ -66,6 +66,20 @@ class WorkClockActivitiesTest extends TestCase
         $activities->change($entry->id, $entry->revision, 'waiting', (string) Str::uuid(), $this->employee, correctCurrent: true);
     }
 
+    public function test_pins_are_personal_idempotent_and_limited_without_booking_time(): void
+    {
+        $service = app(WorkTimeActivityService::class);
+        $other = User::factory()->create(['role' => 'staff', 'status' => true]);
+        foreach (['driving', 'shunting', 'internal', 'internal', 'training'] as $kind) {
+            $service->setPinned($this->employee, $kind, true);
+        }
+        $this->assertSame(['driving', 'shunting', 'internal'], $service->pinned($this->employee));
+        $this->assertSame([], $service->pinned($other));
+        $service->setPinned($this->employee, 'shunting', false);
+        $this->assertSame(['driving', 'internal', 'training'], $service->setPinned($this->employee, 'training', true));
+        $this->assertDatabaseCount('work_time_entries', 0);
+    }
+
     public function test_only_own_history_and_supported_published_duty_sections_are_suggested(): void
     {
         $clock = app(WorkTimeService::class);

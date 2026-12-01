@@ -19,7 +19,7 @@ import {
 } from 'livekit-client';
 import '../css/call-window.css';
 import { callQualityControls, cameraCaptureOptions, cameraConstraints, shareCaptureOptions, sharePublishOptions } from './call-media-quality.js';
-import { callCameraPreview } from './call-camera-preview.js';
+import { callCameraTracks } from './call-camera-tracks.js';
 import {
     clampSelfPreviewPosition,
     isSelfPreviewCenterOutside,
@@ -35,10 +35,7 @@ function rawCallValue(value) {
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('callRoom', (config) => ({
-        ...callCameraPreview(config, rawCallValue),
-        deviceSettingsOpen: false,
-        deviceSettingsBusy: false,
-        deviceSettingsTrigger: null,
+        ...callCameraTracks(config, rawCallValue),
         room: null,
         connected: false,
         connectionBusy: false,
@@ -188,9 +185,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         resetMediaState() {
-            this.deviceSettingsOpen = false;
-            this.deviceSettingsTrigger = null;
-            this.disposeCameraPreview();
+            this.disposeCameraTracks();
             this.resetQualityState();
             this.micOn = false;
             this.cameraOn = false;
@@ -226,6 +221,7 @@ document.addEventListener('alpine:init', () => {
             if (microphone !== null) this.micOn = microphone;
             if (camera !== null) this.cameraOn = camera;
             if (screen !== null) this.screenSharing = screen;
+            if (this.micOn && (!this.startWithVideo || this.audioOnly || this.cameraOn)) this.deviceSetupNeeded = false;
         },
 
         clearTiles(activeRoom = null) {
@@ -247,40 +243,6 @@ document.addEventListener('alpine:init', () => {
                 this.queueSelfPreviewGeometry();
             });
             await this.connect();
-        },
-
-        openCallDeviceSettings(trigger) {
-            if (!this.canControlMedia || this.deviceSettingsOpen || this.cameraBusy || this.audioOnly || this.profileBusy) return;
-            this.deviceSettingsTrigger = trigger;
-            this.deviceSettingsOpen = true;
-            this.$nextTick(() => {
-                if (!this.deviceSettingsOpen || !this.canControlMedia) return;
-                this.$refs.deviceSettingsTitle?.focus();
-                this.openCameraPreview();
-            });
-        },
-
-        async acceptDeviceSettings() {
-            if (!this.deviceSettingsOpen || this.deviceSettingsBusy || this.audioOnly || !this.canControlMedia) return;
-            this.deviceSettingsBusy = true;
-            try {
-                if (await this.commitCameraPreview() && this.deviceSettingsOpen) this.closeDeviceSettings();
-            } finally {
-                this.deviceSettingsBusy = false;
-            }
-        },
-
-        closeDeviceSettings() {
-            this.deviceSettingsOpen = false;
-            const trigger = this.deviceSettingsTrigger;
-            this.deviceSettingsTrigger = null;
-            this.$nextTick(() => { if (trigger?.isConnected) trigger.focus(); });
-        },
-
-        cancelDeviceSettings() {
-            if (!this.deviceSettingsOpen || this.deviceSettingsBusy) return;
-            this.closeCameraPreview();
-            this.closeDeviceSettings();
         },
 
         // --- Klingelzustand beim ANRUFER ----------------------------------
@@ -347,17 +309,7 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        /**
-         * Geraetefehler ehrlich benennen statt pauschal "nicht freigegeben".
-         *
-         * Der Einrichtungsdialog liest den Berechtigungs-STATUS des Browsers;
-         * hier wird das Geraet tatsaechlich GEOEFFNET – und das scheitert auch
-         * bei erteilter Freigabe: Geraet von anderer Anwendung belegt oder vom
-         * Betriebssystem blockiert (NotReadableError), gar kein Geraet
-         * vorhanden (NotFoundError). Die alte Pauschalmeldung "nicht
-         * freigegeben" widersprach dann sichtbar dem Dialog ("Erteilt") und
-         * schickte den Nutzer in die falsche Richtung.
-         */
+        /** Meldung zum Fehler beim Öffnen des Standardgeräts. */
         deviceErrorLabel(error, kind) {
             const name = error?.name || '';
 
@@ -940,7 +892,7 @@ document.addEventListener('alpine:init', () => {
             this.recordingCanPublish = Boolean(recording?.canPublish);
             this.canPublish = (this.recordingEnabled ? this.recordingCanPublish : this.participantMayPublish)
                 && this.sfuCanPublish !== false && !this.recordingRequiresAcknowledgement;
-            if (this.connected && !this.canPublish) this.disposeCameraPreview();
+            if (this.connected && !this.canPublish) this.disposeCameraTracks();
         },
 
         applySessionRole(session) {
@@ -957,7 +909,7 @@ document.addEventListener('alpine:init', () => {
             if (!this.recordingEnabled) this.participantMayPublish = this.sfuCanPublish;
             this.canPublish = (this.recordingEnabled ? this.recordingCanPublish : this.participantMayPublish)
                 && this.sfuCanPublish && !this.recordingRequiresAcknowledgement;
-            if (!this.canPublish) this.disposeCameraPreview();
+            if (!this.canPublish) this.disposeCameraTracks();
 
             // Preparing recordings already have their own poll. An active
             // recording role change needs fresh server approval without
@@ -1253,9 +1205,9 @@ document.addEventListener('alpine:init', () => {
                 throw new DOMException('Call is no longer publishable.', 'AbortError');
             }
 
-            if (kind === 'camera' && this.cameraSelectionCommitted) {
-                // A selected background must never reach the generic raw-camera fallback.
-                return this.publishCameraSelection(activeRoom, generation);
+            if (kind === 'camera' && this.cameraBlurRequested) {
+                // An explicitly enabled background effect may only publish protected frames.
+                return this.publishBlurredCamera(activeRoom, generation);
             }
 
             try {
@@ -1613,14 +1565,7 @@ document.addEventListener('alpine:init', () => {
 
         async toggleMic() { await this.toggleMedia('microphone'); },
 
-        async toggleCamera() {
-            if (!this.cameraOn && this.cameraNeedsSetup) {
-                if (this.audioOnly) await this.setAudioOnly(false);
-                if (this.audioOnly || !this.canControlMedia) return;
-                return this.openCallDeviceSettings(document.activeElement);
-            }
-            await this.toggleMedia('camera');
-        },
+        async toggleCamera() { await this.toggleMedia('camera'); },
 
         async toggleMedia(kind) {
             const state = kind === 'camera' ? 'cameraOn' : 'micOn';
@@ -1640,8 +1585,7 @@ document.addEventListener('alpine:init', () => {
                 if (enable) {
                     await this.enableTrack(kind);
                 } else if (kind === 'camera') {
-                    if (this.cameraSelectionCommitted || stopDuringProfileChange) await this.stopConfiguredCamera(activeRoom);
-                    else await activeRoom.localParticipant.setCameraEnabled(false);
+                    await this.disableCamera(activeRoom);
                 } else {
                     await activeRoom.localParticipant.setMicrophoneEnabled(false);
                 }

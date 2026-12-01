@@ -59,7 +59,12 @@ class PersonnelPageWorkspace extends Component
         $sections = self::availableSections(auth()->user(), $page);
         abort_unless($views || $sections, 403);
         abort_if($initialView !== '' && ! isset($views[$initialView]), 403);
-        $this->view = isset($views[$initialView]) ? $initialView : (array_key_first($views) ?? '');
+        $defaultView = array_key_first($views) ?? '';
+        if ($page === 'time-review' && isset($views['conflicts'])) {
+            $hasTimeRecord = ($this->context['record'] ?? $this->context['record_id'] ?? null) && ($this->context['record_type'] ?? 'work-time') === 'work-time';
+            $defaultView = $hasTimeRecord ? 'times' : 'conflicts';
+        }
+        $this->view = isset($views[$initialView]) ? $initialView : $defaultView;
         if ($initialSection !== '') {
             abort_unless(isset($sections[$initialSection]), 403);
             $this->section = $initialSection;
@@ -97,7 +102,7 @@ class PersonnelPageWorkspace extends Component
             ],
             'time-review' => [
                 'times' => ['Zeitmeldungen', $actor->can('operations.time.review') && OperationsAccess::ready()],
-                'conflicts' => ['Erfassungskonflikte', $actor->can('operations.time.review') && WorkTimeSchema::ready()],
+                'conflicts' => ['Klärfälle', $actor->can('operations.time.review') && WorkTimeSchema::ready()],
             ],
             'payroll' => [
                 'closing' => ['Monatsabschluss', $actor->can('operations.time.review') && app(PayrollClosingService::class)->ready() && OperationsEnhancementsSchema::ready()],

@@ -48,6 +48,7 @@
 @import './personal-request-dialog.css';
 @import './personal-request-calendar.css';
 @import './workday-app.css';
+@import './viewport-pager.css';
 @import 'swiper/css';
 @import './workday-shortcuts.css';
 @import './germany-map.css';

@@ -90,3 +90,43 @@ html.dark .rt-modal-frame:has([data-employee-form]) {
     .rt-date-range-picker--inline .rt-date-range-picker__day { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .rt-employee-form__actions .rt-ui-button { transition: none; } }
+
+/* A single native form, presented in short steps. Header and actions stay in the modal frame. */
+.rt-employee-form--steps.ops-form { gap: 20px; }
+.rt-form-steps { display: grid; gap: 8px; min-width: 0; }
+.rt-form-steps__progress { margin: 0; color: var(--employee-form-muted); font-size: 12px; line-height: 1.4; }
+.rt-form-steps ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rt-form-steps button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 8px; border-bottom: 2px solid var(--employee-form-line); color: var(--employee-form-muted); font-size: 13px; font-weight: 600; }
+.rt-form-steps button > span { display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid var(--employee-form-line); border-radius: 50%; font-size: 11px; }
+.rt-form-steps button[data-active] { border-color: var(--employee-form-accent); color: var(--employee-form-accent); }
+.rt-form-steps button[data-active] > span { border-color: transparent; background: var(--employee-form-soft); }
+.rt-form-steps button:disabled { cursor: default; }
+.rt-form-steps button:focus-visible { outline: 2px solid var(--employee-form-accent); outline-offset: -2px; border-radius: 6px; }
+.rt-employee-form__step { display: grid; min-width: 0; align-content: start; gap: 18px; }
+.rt-employee-form__step > h3 { margin: 0; font-size: 18px; line-height: 1.35; font-weight: 650; letter-spacing: -.025em; }
+.rt-employee-form__step > h3:focus-visible { outline: 2px solid var(--employee-form-accent); outline-offset: 4px; }
+.rt-form-kind-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; border: 1px solid var(--employee-form-line); border-radius: 10px; background: var(--employee-form-tint); }
+.rt-form-kind-toggle .rt-ui-button { min-height: 44px; padding: 8px; border-color: transparent; box-shadow: none; font-size: 13px; }
+.rt-form-kind-toggle .rt-ui-button-primary { background: var(--employee-form-paper); color: var(--employee-form-accent); border-color: var(--employee-form-line); }
+.rt-form-review { margin: 0; border-top: 1px solid var(--employee-form-line); }
+.rt-form-review > div { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--employee-form-line); }
+.rt-form-review dt { color: var(--employee-form-muted); font-size: 12px; line-height: 1.6; }
+.rt-form-review dd { margin: 0; color: var(--employee-form-ink); font-size: 13px; font-weight: 550; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.rt-form-step-actions .rt-form-step-actions__cancel { margin-right: auto; }
+.rt-form-step-actions > .rt-ui-button-primary { margin-left: 0; }
+@media (max-width: 639px) {
+    .rt-employee-form--steps.ops-form { gap: 16px; }
+    .rt-employee-form__step { gap: 14px; }
+    .rt-employee-form__step > h3 { font-size: 17px; }
+    .rt-form-steps ol { gap: 4px; }
+    .rt-form-steps button { gap: 5px; padding-inline: 3px; font-size: 12px; }
+    .rt-form-step-actions.rt-employee-form__actions { display: flex; gap: 6px; }
+    .rt-form-step-actions .rt-ui-button { width: auto; flex: 0 1 auto; padding-inline: 10px; }
+    .rt-form-step-actions > .rt-ui-button-primary { flex: 1 1 auto; max-width: 220px; }
+    .rt-form-step-actions > .rt-form-step-actions__cancel { flex-shrink: 0; padding-left: 0; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__fields input { height: 40px; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__day { height: 34px; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__calendars { padding: 6px 8px; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__footer { margin-top: 6px; padding: 6px 10px; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__status { font-size: 12px; }
+}

@@ -49,6 +49,18 @@ class MyWork extends Component
 
     public string $tab = 'today';
 
+    public bool $timeIssuesOpen = false;
+
+    public bool $timePeriodOpen = false;
+
+    public function openTimePeriod(): void
+    {
+        $this->access();
+        $this->timePeriod = ['from' => $this->timeFrom, 'until' => $this->timeUntil];
+        $this->resetValidation(['timePeriod.from', 'timePeriod.until']);
+        $this->timePeriodOpen = true;
+    }
+
     /**
      * Abwesenheiten und Qualifikationen haben eigene Menüpunkte und laufen
      * als fokussierte Einzelansicht; der Arbeitstag selbst behält nur den Tag.

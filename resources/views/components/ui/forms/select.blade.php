@@ -5,6 +5,7 @@
     'searchModel' => null,
     'value' => null,
     'action' => null,
+    'confirmSelection' => false,
     'counts' => [],
     'icon' => null,
     'variant' => 'default',
@@ -109,15 +110,20 @@
         },
         choose(option) {
             if (!option || option.disabled) return;
-            this.selected = option.value;
-            @if($safeAction)
+            @if($safeAction && $confirmSelection)
+                // Only the rendered server value may change the displayed context.
                 this.$wire.call(@js($safeAction), option.value);
+            @else
+                this.selected = option.value;
+                @if($safeAction)
+                    this.$wire.call(@js($safeAction), option.value);
+                @endif
+                this.activeIndex = this.options.findIndex(item => String(item.value) === String(option.value));
+                this.$nextTick(() => {
+                    this.$refs.valueInput?.dispatchEvent(new Event('input', { bubbles: true }));
+                    this.$refs.valueInput?.dispatchEvent(new Event('change', { bubbles: true }));
+                });
             @endif
-            this.activeIndex = this.options.findIndex(item => String(item.value) === String(option.value));
-            this.$nextTick(() => {
-                this.$refs.valueInput?.dispatchEvent(new Event('input', { bubbles: true }));
-                this.$refs.valueInput?.dispatchEvent(new Event('change', { bubbles: true }));
-            });
         },
         moveActive(direction) {
             if (!this.options.length) return;

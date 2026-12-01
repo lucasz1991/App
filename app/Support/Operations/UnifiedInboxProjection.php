@@ -30,7 +30,12 @@ final class UnifiedInboxProjection
             $queries[] = $q->when($customer, fn ($q) => $q->where('r.customer_id', $customer));
         }
         if ($ai) {
-            $queries[] = DB::table('ai_intakes as r')->selectRaw("r.id, 'ai' as kind, r.customer_id, r.title, r.status, CASE WHEN r.source_type = 'email' THEN 'email' ELSE 'manual' END as channel, r.updated_at, CASE WHEN r.status = 'completed' THEN 'done' WHEN r.status = 'waiting_customer' THEN 'waiting' WHEN r.status = 'ready' THEN 'ready' ELSE 'review' END as bucket")
+            $queries[] = DB::table('ai_intakes as r')->selectRaw("
+                r.id, 'ai' as kind, r.customer_id, r.title,
+                CASE WHEN r.paused_at IS NOT NULL AND r.status != 'completed' THEN 'paused' ELSE r.status END as status,
+                CASE WHEN r.source_type = 'email' THEN 'email' ELSE 'manual' END as channel, r.updated_at,
+                CASE WHEN r.status = 'completed' THEN 'done' WHEN r.paused_at IS NOT NULL THEN 'review' WHEN r.status = 'waiting_customer' THEN 'waiting'
+                     WHEN r.status = 'ready' THEN 'ready' ELSE 'review' END as bucket")
                 ->where('r.status', '!=', 'not_inquiry')
                 ->where(fn ($q) => $q->where('r.status', '!=', 'completed')->orWhereNotExists(fn ($p) => $p->selectRaw('1')->from('ai_intake_proposals as p')->whereColumn('p.intake_id', 'r.id')->whereNotNull('p.inquiry_id')))
                 ->when($customer, fn ($q) => $q->where('r.customer_id', $customer));
@@ -40,7 +45,15 @@ final class UnifiedInboxProjection
         }
         if ($portalCustomers) {
             foreach (['customer_portal_submissions' => 'submission', 'customer_portal_requests' => 'request'] as $table => $kind) {
-                $queries[] = DB::table($table.' as r')->whereIn('r.customer_id', $portalCustomers)->when($customer, fn ($q) => $q->where('r.customer_id', $customer))->selectRaw("r.id, '$kind' as kind, r.customer_id, 'Portal-Anliegen' as title, r.status, 'portal' as channel, r.updated_at, CASE WHEN r.status IN ('accepted','rejected','closed','completed','resolved') THEN 'done' WHEN r.status IN ('offered','waiting_customer') THEN 'waiting' ELSE 'review' END as bucket");
+                $query = DB::table($table.' as r')->whereIn('r.customer_id', $portalCustomers);
+                // Requests open the publication workflow. Only submissions also have a read-only drawer.
+                if ($kind === 'request') {
+                    if (! $actor->can('customers.portal.publish')) {
+                        continue;
+                    }
+                    $query->whereIn('r.customer_id', app(CustomerPortalScope::class)->manageableCustomers($actor, 'customers.portal.publish')->select('id'));
+                }
+                $queries[] = $query->when($customer, fn ($q) => $q->where('r.customer_id', $customer))->selectRaw("r.id, '$kind' as kind, r.customer_id, 'Portal-Anliegen' as title, r.status, 'portal' as channel, r.updated_at, CASE WHEN r.status IN ('accepted','rejected','closed','completed','resolved') THEN 'done' WHEN r.status IN ('offered','waiting_customer') THEN 'waiting' ELSE 'review' END as bucket");
             }
         }
         $union = array_shift($queries);

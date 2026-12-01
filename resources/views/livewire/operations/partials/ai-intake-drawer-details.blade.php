@@ -1,4 +1,4 @@
-{{-- Formularbearbeitung, Reiter „Details“: Qualifikationen, Schichtabschnitte, Quellen und Prüfhinweise. --}}
+{{-- Formularbearbeitung, Reiter „Prüfen“: Qualifikationen, Schichtabschnitte, Quellen und Prüfhinweise. --}}
 <section class="rt-intake-drawer__body" id="intake-drawer-{{ $this->getId() }}-panel-details" role="tabpanel" aria-labelledby="intake-drawer-{{ $this->getId() }}-tab-details" @if($detailTab !== 'details') hidden @endif>
     @if($proposal = $currentProposals->firstWhere('id', $drawerState['activeProposalId']))
         @php

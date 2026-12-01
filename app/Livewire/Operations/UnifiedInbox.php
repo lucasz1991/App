@@ -62,6 +62,12 @@ class UnifiedInbox extends Component
         $this->resetPage('inboxPage');
     }
 
+    public function resetFilters(): void
+    {
+        $this->reset('status', 'channel');
+        $this->resetPage('inboxPage');
+    }
+
     protected function pageResetProperties(): array
     {
         return ['channel'];
@@ -126,7 +132,8 @@ class UnifiedInbox extends Component
     public function render()
     {
         abort_unless(isset(self::FILTERS[$this->status]) && in_array($this->channel, ['all', 'email', 'phone', 'manual', 'portal', 'ai', 'import'], true), 422);
-        $query = $this->query()->when($this->channel !== 'all', fn ($q) => $this->channel === 'ai' ? $q->where('inbox.kind', 'ai') : $q->where('inbox.channel', $this->channel));
+        $actor = $this->actor();
+        $query = UnifiedInboxProjection::query($actor, $this->customerId)->when($this->channel !== 'all', fn ($q) => $this->channel === 'ai' ? $q->where('inbox.kind', 'ai') : $q->where('inbox.channel', $this->channel));
         $counts = (clone $query)->select('inbox.bucket')->selectRaw('COUNT(*) as aggregate')->groupBy('inbox.bucket')->pluck('aggregate', 'bucket');
         $rows = $query->when($this->status !== 'all', fn ($q) => $q->where('inbox.bucket', $this->status))->orderByRaw("CASE inbox.bucket WHEN 'review' THEN 0 WHEN 'ready' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END")->orderByDesc('inbox.updated_at')->orderBy('inbox.kind')->orderByDesc('inbox.id')->paginate(15, ['*'], 'inboxPage');
         $submissions = CustomerPortalSubmission::query();
@@ -149,7 +156,8 @@ class UnifiedInbox extends Component
             $row->id = $row->record_id * 8 + array_search($row->kind, self::KINDS, true);
         }
 
-        return view('livewire.operations.unified-inbox', ['rows' => $rows, 'counts' => $counts, 'sections' => CaseWorkspace::availableSections($this->actor()),
-            'mailboxAvailable' => $this->customerId === null && app(DispositionMailboxService::class)->available($this->actor())]);
+        return view('livewire.operations.unified-inbox', ['rows' => $rows, 'counts' => $counts, 'sections' => CaseWorkspace::availableSections($actor),
+            'canDecideSubmissions' => $actor->can('operations.inquiries.manage'),
+            'mailboxAvailable' => $this->customerId === null && app(DispositionMailboxService::class)->available($actor)]);
     }
 }

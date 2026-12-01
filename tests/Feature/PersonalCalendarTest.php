@@ -152,6 +152,35 @@ class PersonalCalendarTest extends TestCase
             ->assertSet('calendarEventOpen', false)->assertSet('viewMode', 'week')->assertSet('anchorDate', '2026-09-18');
     }
 
+    public function test_paged_calendar_agendas_retain_every_event_and_native_detail_action(): void
+    {
+        $assignments = collect(range(0, 7))->map(fn (int $index) => $this->assignment(null, [
+            'title' => 'Vollständiger eigener Dienst '.($index + 1),
+            'starts_at' => CarbonImmutable::parse('2026-09-17 05:00', 'Europe/Berlin')->addHours($index),
+            'ends_at' => CarbonImmutable::parse('2026-09-17 05:00', 'Europe/Berlin')->addHours($index + 1),
+        ]));
+        $ui = Livewire::actingAs($this->employee)->test(MyWork::class)->call('showTab', 'schedule');
+
+        foreach (['month', 'list'] as $view) {
+            $ui->call('switchView', $view)->assertSet('viewMode', $view);
+            $document = new \DOMDocument;
+            $document->loadHTML('<?xml encoding="UTF-8">'.$ui->html(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new \DOMXPath($document);
+            $this->assertSame(1, $xpath->query('//*[@data-calendar-agenda]//*[contains(concat(" ", normalize-space(@class), " "), " rt-viewport-pager ")]')->length);
+            $this->assertSame(8, $xpath->query('//*[@data-calendar-agenda]//*[@data-viewport-item]')->length, 'Paging must keep all owned data in the bounded agenda.');
+            foreach ($assignments as $assignment) {
+                $buttons = $xpath->query('//*[@data-calendar-agenda]//button[@data-personal-event="shift-'.$assignment->id.'"]');
+                $this->assertSame(1, $buttons->length);
+                $this->assertSame("openCalendarEvent('shift-".$assignment->id."')", $buttons->item(0)->getAttribute('wire:click'));
+            }
+            $this->assertAgendaTimeGutter($ui->html(), '2026-09-17', 'shift-'.$assignments->last()->id, ['12:00', '13:00']);
+        }
+
+        $ui->call('openCalendarEvent', 'shift-'.$assignments->last()->id)
+            ->assertSet('calendarEventOpen', true)->assertSee('Vollständiger eigener Dienst 8')
+            ->call('closeCalendarEvent')->assertSet('calendarEventOpen', false)->assertSet('viewMode', 'list');
+    }
+
     public function test_today_overview_hides_foreign_duties_and_open_day_jumps_to_the_day(): void
     {
         $this->assignment();

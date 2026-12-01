@@ -1,42 +1,33 @@
-@props(['days', 'idPrefix' => 'personal-agenda'])
-<div class="rt-pcal-agenda" data-calendar-agenda>
+@props(['days', 'idPrefix' => 'personal-agenda', 'list' => false])
+<div @class(['rt-pcal-agenda', 'rt-pcal-agenda--list' => $list]) data-calendar-agenda>
+    @if($list)
+        @php($agendaRows = $days->flatMap(fn ($day) => collect($day['segments'])->map(fn ($segment) => ['day' => $day, 'segment' => $segment])))
+        <x-operations.viewport-pager :id="$idPrefix.'-events'" label="Termine im Zeitraum" page-size="3" desktop-size="6" min-item-height="88">
+            <ol class="rt-pcal-agenda-list rt-pcal-agenda-list--dated" data-viewport-items>
+                @foreach($agendaRows as $row)
+                    <x-operations.personal-calendar-agenda-event :segment="$row['segment']" :day="$row['day']" :id-prefix="$idPrefix" :show-date="true" />
+                @endforeach
+            </ol>
+            @if($agendaRows->isEmpty())<p class="rt-pcal-empty"><i class="far fa-calendar" aria-hidden="true"></i><span>Keine Termine in diesem Zeitraum.</span></p>@endif
+        </x-operations.viewport-pager>
+    @else
     @forelse($days as $day)
         <section class="rt-pcal-agenda-day" wire:key="{{ $idPrefix }}-{{ $day['date']->toDateString() }}" aria-labelledby="{{ $idPrefix }}-{{ $day['date']->toDateString() }}-title">
             <header class="rt-pcal-agenda-heading">
-                <h3 id="{{ $idPrefix }}-{{ $day['date']->toDateString() }}-title">{{ $day['date']->locale('de')->isoFormat('dd., D. MMMM') }}</h3>
+                <h3 id="{{ $idPrefix }}-{{ $day['date']->toDateString() }}-title" tabindex="-1">{{ $day['date']->locale('de')->isoFormat('dd., D. MMMM') }}</h3>
                 <span>{{ $day['summary'] }}</span>
             </header>
             @if(count($day['segments']))
-                <ol class="rt-pcal-agenda-list">
+                <x-operations.viewport-pager :id="$idPrefix.'-events-'.$day['date']->toDateString()" label="Tagestermine" page-size="3" desktop-size="6" min-item-height="60">
+                <ol class="rt-pcal-agenda-list" data-viewport-items>
                     @foreach($day['segments'] as $segment)
-                        @php($event = $segment['event'])
-                        <li data-event-tone="{{ $segment['tone'] }}" wire:key="{{ $idPrefix }}-{{ $day['date']->toDateString() }}-{{ $event->id }}">
-                            <button type="button" class="rt-pcal-agenda-event" wire:click="openCalendarEvent('{{ $event->id }}')" data-personal-event="{{ $event->id }}" aria-label="{{ $segment['accessible_label'] }} · Details öffnen"
-                                x-bind:data-selected="(calendarHover || calendarFocus || calendarSelection) === @js($event->id) ? '' : null"
-                                x-on:pointerenter="calendarHover = @js($event->id)" x-on:pointerleave="calendarHover = null"
-                                x-on:focus="calendarFocus = @js($event->id)" x-on:blur="calendarFocus = null" x-on:click="calendarSelection = @js($event->id)">
-                                <span class="rt-pcal-agenda-time">
-                                    @if($segment['all_day'])
-                                        Ganztägig
-                                    @else
-                                        <span>{{ $segment['visible_start']->format('H:i') }}</span>
-                                        <span>{{ $segment['visible_end']->eq($day['date']->addDay()) ? '24:00' : $segment['visible_end']->format('H:i') }}</span>
-                                    @endif
-                                </span>
-                                <span class="rt-pcal-agenda-node" aria-hidden="true"></span>
-                                <span class="rt-pcal-agenda-copy">
-                                    <strong>{{ $event->title }}</strong>
-                                    <span>@if($segment['place']){{ $segment['place'] }}@else{{ $event->kind === 'absence' ? 'Abwesenheit' : ($event->kind === 'training' ? 'Schulung' : 'Dienst') }}@endif</span>
-                                    @if($segment['continues_before'] || $segment['continues_after'])<small>{{ $event->starts->format('d.m. H:i') }} – {{ $event->ends->format('d.m. H:i') }}</small>@endif
-                                    @if($segment['dst_changed'])<small>Zeitumstellung · {{ $event->starts->format('H:i P') }} – {{ $event->ends->format('H:i P') }}</small>@endif
-                                    @if($event->kind === 'shift' && $event->record->plan_is_stale)<small>Planänderung in Prüfung</small>@endif
-                                </span>
-                                <span class="rt-pcal-agenda-status">{{ \App\Support\Operations\OperationsNavigation::status($event->status) }}</span>
-                                <i class="far fa-chevron-right rt-pcal-agenda-chevron" aria-hidden="true"></i>
-                            </button>
-                        </li>
+                        <x-operations.personal-calendar-agenda-event :segment="$segment" :day="$day" :id-prefix="$idPrefix" />
                     @endforeach
                 </ol>
+                    <x-slot:actions>
+                        <button type="button" class="rt-pcal-expand-day" aria-label="Alle Tagestermine ansehen" x-show="calendarPane !== 'agenda'" x-on:click="calendarPane = 'agenda'; $nextTick(() => $el.closest('[data-calendar-agenda]').querySelector('[data-viewport-item]:not([hidden]) [data-personal-event]')?.focus({preventScroll:true}))"><span class="rt-pcal-expand-day__full">Alle ansehen</span><span class="rt-pcal-expand-day__short">Alle</span><i class="far fa-arrow-right" aria-hidden="true"></i></button>
+                    </x-slot:actions>
+                </x-operations.viewport-pager>
             @else
                 <p class="rt-pcal-empty"><i class="far fa-calendar" aria-hidden="true"></i><span>Keine Termine an diesem Tag.</span></p>
             @endif
@@ -44,4 +35,5 @@
     @empty
         <p class="rt-pcal-empty"><i class="far fa-calendar" aria-hidden="true"></i><span>Keine Termine in diesem Zeitraum.</span></p>
     @endforelse
+    @endif
 </div>

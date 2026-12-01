@@ -30,28 +30,38 @@
 @elseif($tab === 'absences')
     @php($absenceFormId = 'employee-absence-'.$this->getId())
     <x-operations.modal wire:model="absenceOpen" :title="($absence['kind'] ?? 'vacation') === 'vacation' ? 'Urlaub beantragen' : 'Abwesenheit beantragen'">
-        <form id="{{ $absenceFormId }}" wire:submit="requestAbsence" class="ops-form rt-personal-form rt-employee-form" data-employee-form>
-            <div class="ops-full"><x-ui.forms.label :for="$absenceFormId.'-kind'" value="Art der Abwesenheit" /><x-ui.forms.select :id="$absenceFormId.'-kind'" wire:model.live="absence.kind" aria-label="Art der Abwesenheit"><option value="vacation">Urlaub</option><option value="unavailable">Nicht verfügbar</option><option value="other">Abwesenheit</option></x-ui.forms.select><x-ui.forms.input-error for="absence.kind" /></div>
-            @if($absenceWholeDays)
-                <div class="ops-full">
-                    <x-ui.forms.date-range-picker :inline="true" from-model="absenceFirstDay" until-model="absenceLastDay" :from="$absenceFirstDay" :until="$absenceLastDay" from-label="Erster Tag" until-label="Letzter Tag" :preset-keys="[]" />
-                    <x-ui.forms.input-error for="absenceFirstDay" /><x-ui.forms.input-error for="absenceLastDay" />
+        <form id="{{ $absenceFormId }}" wire:key="{{ $absenceFormId }}" wire:submit="requestAbsence" class="ops-form rt-personal-form rt-employee-form rt-employee-form--steps" data-employee-form data-employee-steps
+            x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="revealInvalid($event.target)">
+            <x-operations.form-steps />
+            <section class="rt-employee-form__step ops-full" data-form-step="0" x-show.important="step === 0">
+                <h3 data-step-heading tabindex="-1">{{ ($absence['kind'] ?? 'vacation') === 'vacation' ? 'Wann möchtest du frei haben?' : 'Wann bist du abwesend?' }}</h3>
+                <div class="rt-form-kind-toggle" role="group" aria-label="Zeitraumart" data-review-label="Zeitraumart" data-review-value="{{ $absenceWholeDays ? 'Ganze Tage' : 'Mit Uhrzeit' }}">
+                    <x-ui.buttons.button-basic type="button" :mode="$absenceWholeDays ? 'primary' : 'secondary'" wire:click="$set('absenceWholeDays', true)" :aria-pressed="$absenceWholeDays ? 'true' : 'false'" wire:loading.attr="disabled" wire:target="absenceWholeDays"><i class="far fa-calendar" aria-hidden="true"></i>Ganze Tage</x-ui.buttons.button-basic>
+                    <x-ui.buttons.button-basic type="button" :mode="!$absenceWholeDays ? 'primary' : 'secondary'" wire:click="$set('absenceWholeDays', false)" :aria-pressed="!$absenceWholeDays ? 'true' : 'false'" wire:loading.attr="disabled" wire:target="absenceWholeDays"><i class="far fa-clock" aria-hidden="true"></i>Mit Uhrzeit</x-ui.buttons.button-basic>
                 </div>
-            @else
-                <x-operations.field label="Beginn · Datum und Uhrzeit" model="absence.starts_at" type="datetime-local" required />
-                <x-operations.field label="Ende · Datum und Uhrzeit" model="absence.ends_at" type="datetime-local" required />
-            @endif
-            <div class="ops-full"><x-ui.forms.checkbox :id="$absenceFormId.'-whole-days'" wire:model.live="absenceWholeDays" label="Ganze Tage" help="Ohne Auswahl kannst du genaue Uhrzeiten angeben." /><p class="rt-employee-form__hint">Bei ganzen Tagen gehört der letzte gewählte Tag vollständig zum Antrag.</p></div>
-            <x-operations.field label="Notiz (optional)" model="absence.note" type="textarea" rows="2" maxlength="1000" :wide="true" />
-            <details class="rt-employee-form__more ops-full" @if($errors->has('absence.timezone')) open @endif>
-                <summary>Weitere Angaben <span>· {{ $absence['timezone'] ?: $displayTimezone }}</span></summary>
-                <div class="rt-employee-form__grid"><x-operations.field label="Zeitzone" model="absence.timezone" required /></div>
-            </details>
-            <p class="rt-employee-form__hint ops-full">Dein Antrag wird nach dem Einreichen geprüft. Den Status findest du unter Urlaub &amp; Abwesenheit. Die markierten Kalendertage sind keine Berechnung des Urlaubsabzugs.</p>
+                @if($absenceWholeDays)
+                    <div data-review-label="Zeitraum · letzter Tag einschließlich">
+                        <x-ui.forms.date-range-picker :inline="true" from-model="absenceFirstDay" until-model="absenceLastDay" :from="$absenceFirstDay" :until="$absenceLastDay" from-label="Von" until-label="Bis einschließlich" :preset-keys="[]" />
+                        <x-ui.forms.input-error for="absenceFirstDay" /><x-ui.forms.input-error for="absenceLastDay" />
+                    </div>
+                    <p class="rt-employee-form__hint">Der letzte gewählte Tag gehört vollständig zum Antrag.</p>
+                @else
+                    <div data-review-label="Beginn"><x-operations.field label="Beginn · Datum und Uhrzeit" model="absence.starts_at" type="datetime-local" required /></div>
+                    <div data-review-label="Ende"><x-operations.field label="Ende · Datum und Uhrzeit" model="absence.ends_at" type="datetime-local" required /></div>
+                @endif
+            </section>
+            <section class="rt-employee-form__step ops-full" data-form-step="1" x-show.important="step === 1" x-cloak>
+                <h3 data-step-heading tabindex="-1">Angaben zum Antrag</h3>
+                <div data-review-label="Art der Abwesenheit"><x-ui.forms.label :for="$absenceFormId.'-kind'" value="Art der Abwesenheit" /><x-ui.forms.select :id="$absenceFormId.'-kind'" wire:model.live="absence.kind" aria-label="Art der Abwesenheit"><option value="vacation">Urlaub</option><option value="unavailable">Nicht verfügbar</option><option value="other">Abwesenheit</option></x-ui.forms.select><x-ui.forms.input-error for="absence.kind" /></div>
+                <div data-review-label="Notiz"><x-operations.field label="Notiz (optional)" model="absence.note" type="textarea" rows="3" maxlength="1000" :wide="true" /></div>
+                <details class="rt-employee-form__more" @if($errors->has('absence.timezone')) open @endif>
+                    <summary>Weitere Angaben <span>· {{ $absence['timezone'] ?: $displayTimezone }}</span></summary>
+                    <div class="rt-employee-form__grid" data-review-label="Zeitzone"><x-operations.field label="Zeitzone" model="absence.timezone" required /></div>
+                </details>
+                <p class="rt-employee-form__hint">Dein Antrag wird nach dem Einreichen geprüft. Den Status findest du unter Urlaub &amp; Abwesenheit. Die markierten Kalendertage sind keine Berechnung des Urlaubsabzugs.</p>
+            </section>
+            <x-operations.form-review />
         </form>
-        <x-slot:footer><div class="rt-employee-form__actions">
-            <x-ui.buttons.button-basic type="button" wire:click="$set('absenceOpen', false)" wire:loading.attr="disabled" wire:target="requestAbsence">Abbrechen</x-ui.buttons.button-basic>
-            <x-ui.buttons.button-basic type="submit" form="{{ $absenceFormId }}" mode="primary" wire:loading.attr="disabled" wire:target="requestAbsence">Antrag einreichen</x-ui.buttons.button-basic>
-        </div></x-slot:footer>
+        <x-slot:footer><x-operations.form-step-actions :form-id="$absenceFormId" cancel-action="$set('absenceOpen', false)" submit-action="requestAbsence" submit-label="Antrag einreichen" /></x-slot:footer>
     </x-operations.modal>
 @endif

@@ -72,6 +72,32 @@ class AiDispositionUiTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_paused_inbox_entry_offers_inspection_and_opening_preserves_the_pause(): void
+    {
+        $paused = AiIntake::create(['source_type' => 'email', 'title' => 'Angehaltener Eingang', 'status' => 'paused',
+            'paused_at' => now()->utc(), 'source_revision' => 2, 'revision' => 4, 'supervising_user_id' => $this->admin->id]);
+        $review = AiIntake::create(['source_type' => 'email', 'title' => 'Offener Eingang', 'status' => 'review',
+            'source_revision' => 1, 'revision' => 1, 'supervising_user_id' => $this->admin->id]);
+        $held = AiIntake::create(['source_type' => 'email', 'title' => 'Angehaltene Verarbeitung', 'status' => 'ready',
+            'paused_at' => now()->utc(), 'source_revision' => 1, 'revision' => 1, 'supervising_user_id' => $this->admin->id]);
+
+        Livewire::test(UnifiedInbox::class)
+            ->call('setStatus', 'ready')->assertDontSee($held->title)->call('setStatus', 'review')
+            ->assertSee('Pausierten Eingang ansehen: '.$paused->title)->assertDontSee('Angaben prüfen: '.$paused->title)
+            ->assertSee('Pausierten Eingang ansehen: '.$held->title)
+            ->assertSee('Angaben prüfen: '.$review->title)->assertSee('Geändert am')
+            ->call('openRow', $paused->id * 8 + 1)->assertSet('detail.id', $paused->id)
+            ->assertSet('detailRevision', 1)->assertSeeLivewire(AiIntakeInbox::class);
+
+        $paused->refresh();
+        $this->assertSame('paused', $paused->status);
+        $this->assertNotNull($paused->paused_at);
+        $this->assertSame(4, $paused->revision);
+        $this->assertSame(2, $paused->source_revision);
+        Mail::assertNothingSent();
+        Queue::assertNothingPushed();
+    }
+
     public function test_configuration_does_not_expose_secrets_and_requires_actual_superadmin(): void
     {
         AiDispositionSettings::save(['imap_password' => 'synthetic-secret'], $this->admin);

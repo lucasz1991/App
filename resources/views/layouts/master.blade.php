@@ -18,7 +18,7 @@
 <head>
     {{-- Meta, Viewport, CSRF, Favicons/PWA und FOUC-Schutz: gemeinsamer
          Dokumentkopf aller Huellen. Font Awesome kommt ueber head-css. --}}
-    @include('layouts.document-head', ['documentHead' => ['description' => 'RailTime App']])
+    @include('layouts.document-head', ['documentHead' => array_merge(['description' => 'RailTime App'], $documentHead ?? [])])
     @auth
         <meta name="rt-user-id" content="{{ auth()->id() }}">
         <meta name="rt-live-location-active-url" content="{{ route('chat.live-locations.active') }}">

@@ -23,17 +23,18 @@ trait ManagesIntakeRelease
     abstract private function perform(callable $action, bool $reload = true): void;
 
     /** Explicitly accept only the displayed position; other positions keep their own path. */
-    public function confirmDrawerPosition(string $businessPath): void
+    public function confirmDrawerPosition(string $businessPath, ?int $displayedProposalId = null): void
     {
         abort_unless(in_array($businessPath, ['inquiry', 'direct_order'], true), 422);
         $actor = $this->actor();
         if ($businessPath === 'direct_order') {
             OperationsAccess::authorize($actor, 'operations.manage');
         }
-        $this->perform(function () use ($businessPath, $actor): void {
-            OperationsTransaction::run(function () use ($businessPath, $actor): void {
+        $this->perform(function () use ($businessPath, $actor, $displayedProposalId): void {
+            OperationsTransaction::run(function () use ($businessPath, $actor, $displayedProposalId): void {
                 $record = $this->selected();
                 $this->assertDrawerReady($record);
+                abort_if($displayedProposalId !== null && $displayedProposalId !== $this->drawerProposalId, 409, 'Die angezeigte Leistung hat sich geändert. Bitte die Auswahl prüfen.');
                 $proposals = $record->proposals()->where('source_revision', $record->source_revision)->get();
                 abort_unless($proposals->pluck('revision', 'id')->all() == $this->confirmationProposalRevisions, 409, 'Die Leistungen wurden geändert. Bitte neu laden.');
                 $proposal = $proposals->firstWhere('id', $this->drawerProposalId);

@@ -121,7 +121,7 @@ export class CaptureStore {
 export function workTimeCapture(options) {
     return {
         ready: false, busy: false, syncing: false, offline: !navigator.onLine,
-        pending: 0, conflicts: 0, conflictEventKey: null, conflictReason: '', error: '', active: null, context: 'internal', title: '', trainingId: '', startDialogOpen: false,
+        pending: 0, conflicts: 0, localBookings: [], conflictEventKey: null, conflictReason: '', error: '', active: null, context: 'internal', title: '', trainingId: '', startDialogOpen: false,
         key: null, store: null, device: null, sequence: 0, scope: '', base: null, lastConflictMessage: '', lastSyncError: '',
         _online: null, _offline: null, _pagehide: null, _pageshow: null, _visibility: null, _connection: null,
         _channel: null, _timer: null, _destroyed: false, _generation: 0, _bootstrap: null, _accountBinding: '', now: Date.now(),
@@ -163,6 +163,7 @@ export function workTimeCapture(options) {
             this.base = null;
             this.active = null;
             this.pending = 0;
+            this.localBookings = [];
             this.conflicts = 0;
             this.conflictEventKey = null;
             this.conflictReason = '';
@@ -285,13 +286,17 @@ export function workTimeCapture(options) {
             this.assertCurrent(generation);
             let active = base;
             const conflicts = [];
+            const bookings = [];
             for (const row of rows) {
                 const event = await decryptCapture(key, row);
+                this.assertCurrent(generation);
+                bookings.push({ id: row.id, action: event.action, at: event.occurred_at, timezone: event.timezone || options.timezone, conflict: row.status === 'conflict' });
                 this.assertCurrent(generation);
                 if (row.status === 'conflict') conflicts.push(event);
                 else active = projectCapture(active, event);
             }
             this.base = base;
+            this.localBookings = bookings;
             this.pending = rows.length - conflicts.length;
             this.conflicts = conflicts.length;
             this.conflictEventKey = conflicts.length === 1 ? conflicts[0].event_key : null;
@@ -345,7 +350,7 @@ export function workTimeCapture(options) {
             if (!this.ready) parts.push(this._bootstrap ? 'Arbeitsuhr wird geladen' : 'Online-Anmeldung erforderlich');
             else if (this.syncing) parts.push('Übertragung läuft');
             else if (this.lastSyncError && !this.offline) parts.push('Synchronisation ausstehend');
-            if (this.pending) parts.push(this.pending + ' ausstehend');
+            if (this.pending) parts.push(this.pending + ' auf diesem Gerät gespeichert');
             if (this.conflicts) parts.push(this.conflicts === 1 ? '1 Konflikt' : this.conflicts + ' Konflikte');
             return parts.length ? parts.join(' · ') : 'Synchronisiert';
         },
@@ -487,6 +492,8 @@ export function workTimeCapture(options) {
                             if (projected && projected !== confirmedState) {
                                 confirmedState = { ...projected, id: result.entry_id, revision: result.revision };
                             }
+                            settledIds.push(row.id);
+                        } else if (result.status === 'reviewed') {
                             settledIds.push(row.id);
                         } else if (result.status === 'conflict') {
                             const event = events.find(item => item.event_key === result.event_key);

@@ -308,7 +308,8 @@ class CaseWorkspaceTest extends TestCase
         $order = $this->order();
         $copy = $this->offer($order, 1, 'accepted', ['origin_inquiry_id' => $inquiry->id]);
         $this->actingAs($this->admin);
-        Livewire::test(CommercialOfferIndex::class)->assertViewHas('offers', fn ($offers) => $offers->pluck('id')->all() === [$latest->id]);
+        $list = Livewire::test(CommercialOfferIndex::class)->assertViewHas('offers', fn ($offers) => $offers->pluck('id')->all() === [$latest->id]);
+        $this->assertSame(2, substr_count($list->html(), 'data-table-pagination-key="case-offers"'), 'Tabelle und Seitenwahl müssen denselben Scrollbereich adressieren.');
         Livewire::test(CommercialOfferIndex::class, ['orderId' => $order->id])->assertViewHas('offers', fn ($offers) => $offers->pluck('id')->all() === [$copy->id]);
         Livewire::test(CommercialOfferIndex::class, ['inquiryId' => $inquiry->id, 'initialRevision' => 1])->assertSet('selectedId', $old->id);
     }

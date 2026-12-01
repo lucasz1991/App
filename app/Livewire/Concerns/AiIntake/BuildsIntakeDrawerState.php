@@ -90,7 +90,7 @@ trait BuildsIntakeDrawerState
     private function drawerState(?AiIntake $record, bool $canApprove): array
     {
         $state = $this->legacyDrawerState($record, $canApprove) + [
-            'activeProposalId' => null, 'positionEdit' => null, 'primary' => null, 'secondary' => null, 'more' => [], 'cancelAction' => null,
+            'activeProposalId' => null, 'positionEdit' => null, 'primary' => null, 'secondary' => null, 'more' => [], 'cancelAction' => null, 'blockingReason' => null,
         ];
         if (! $record) {
             return $state;
@@ -138,6 +138,12 @@ trait BuildsIntakeDrawerState
 
         if ($state['stale']) {
             $state['primary'] = $action('refresh', 'Aktuellen Stand laden', 'select('.$record->id.')', disable: $editing);
+            $state['blockingReason'] = 'Der Eingang oder seine Einstellungen wurden inzwischen geändert.';
+            if ($editing) {
+                $state['blockingReason'] .= ' Zum Neuladen den offenen Entwurf über „Abbrechen“ verwerfen.';
+                $state['cancelAction'] = $state['editing'] ? 'cancelPositionEdit'
+                    : ($this->planningProposalId !== null ? 'closePlanning' : 'cancelCustomerAssignment');
+            }
 
             return $state;
         }
@@ -165,6 +171,9 @@ trait BuildsIntakeDrawerState
             return $state;
         }
         if ($blocked && ! ($record->status === 'completed' && $proposal?->inquiry?->order_id)) {
+            if ($record->paused_at || $record->status === 'paused') {
+                $state['blockingReason'] = 'Die Übernahme ist für diesen pausierten Eingang gesperrt.';
+            }
             if ($proposal?->inquiry) {
                 $inquiry = $proposal->inquiry;
                 $state['primary'] = $inquiry->order_id && $canApprove
@@ -182,6 +191,11 @@ trait BuildsIntakeDrawerState
         }
         if ((! AiIntakeSchema::manualReady() && ! $proposal?->inquiry) || ! $record->customer_id || ! $proposal) {
             $state['primary'] = $action('next', $state['label'], $state['action'] ?: null, disable: $state['disabled']);
+            if ($state['action'] === 'editCustomerAssignment') {
+                $state['blockingReason'] = 'Für die Übernahme fehlt die Kundenzuordnung.';
+            } elseif ($state['action'] === 'openAssist') {
+                $state['blockingReason'] = $state['reason'];
+            }
 
             return $state;
         }
@@ -193,13 +207,15 @@ trait BuildsIntakeDrawerState
         }
         $inquiry = $proposal->inquiry;
         if (! $inquiry || in_array($inquiry->status, ['new', 'verified'], true)) {
-            if ($proposal->status === 'failed' || $this->proposalNeedsCorrection($proposal->payload ?? [])) {
+            $correctionHint = $this->proposalCorrectionHint($proposal->payload ?? []);
+            if ($proposal->status === 'failed' || $correctionHint !== null) {
                 $state['primary'] = $action('correct', 'Angaben ergänzen', 'editProposal('.$proposal->id.')');
+                $state['blockingReason'] = $correctionHint ?? 'Die Vorbereitung dieser Leistung ist fehlgeschlagen. Bitte die Angaben prüfen.';
             } elseif (! $inquiry || empty($proposal->payload['review_confirmation']['actor_id'])
                 || ($proposal->payload['review_confirmation']['source_revision'] ?? null) !== $record->source_revision
                 || $proposal->inquiry_revision !== $inquiry->revision || $inquiry->customer_id !== $record->customer_id) {
-                $state['primary'] = $action('confirm-inquiry', 'Als Anfrage übernehmen', "confirmDrawerPosition('inquiry')");
-                $state['secondary'] = $action('confirm-direct', 'Direktauftrag annehmen', "confirmDrawerPosition('direct_order')", disable: ! $canApprove);
+                $state['primary'] = $action('confirm-inquiry', 'Als Anfrage übernehmen', "confirmDrawerPosition('inquiry',{$proposal->id})");
+                $state['secondary'] = $action('confirm-direct', 'Direktauftrag annehmen', "confirmDrawerPosition('direct_order',{$proposal->id})", disable: ! $canApprove);
             } else {
                 $state['primary'] = $action('inquiry', 'Anfrage / Angebot öffnen', 'continueInquiry('.$args.')');
                 $state['secondary'] = $action('direct', 'Direktauftrag annehmen', 'takeDirectOrder('.$args.','.$inquiry->revision.')', disable: ! $canApprove);

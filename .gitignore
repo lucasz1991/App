@@ -407,7 +407,7 @@ __pycache__/
 !/tests/Frontend/call-share-quality.test.js
 !/tests/Frontend/call-receive-quality.test.js
 !/tests/Frontend/call-quality-sampling.test.js
-!/tests/Frontend/call-camera-preview.test.js
+!/tests/Frontend/call-camera-tracks.test.js
 !/tests/Frontend/call-media-quality.test.js
 !/tests/Frontend/fixtures/
 /tests/Frontend/fixtures/*

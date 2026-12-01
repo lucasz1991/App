@@ -182,6 +182,8 @@ class WorkTimeDayReviewService
             }
             $rows[] = [
                 'assignment_id' => (int) $id, 'title' => $duty['title'], 'performed' => $performed,
+                'planned_starts_at' => CarbonImmutable::createFromTimestampUTC($duty['planned_from'])->toIso8601String(),
+                'planned_ends_at' => CarbonImmutable::createFromTimestampUTC($duty['planned_to'])->toIso8601String(),
                 'starts_at' => $from !== null ? CarbonImmutable::createFromTimestampUTC($from)->toIso8601String() : null,
                 'ends_at' => $to !== null ? CarbonImmutable::createFromTimestampUTC($to)->toIso8601String() : null,
                 'seconds' => $sum,

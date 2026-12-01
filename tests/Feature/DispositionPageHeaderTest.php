@@ -109,6 +109,39 @@ class DispositionPageHeaderTest extends TestCase
         $this->assertSame(0, $xpath->query('//*[@*[name()="wire:click"]]')->length);
     }
 
+    public function test_inbox_rows_have_one_tab_stop_and_filtered_empty_state_restores_the_first_scoped_page(): void
+    {
+        for ($i = 1; $i <= 16; $i++) {
+            $this->inquiry('Eingang '.$i);
+        }
+        $other = Customer::create(['company_name' => 'Other customer', 'is_active' => true]);
+        $this->inquiry('Fremder Eingang', $other);
+        $component = Livewire::test(UnifiedInbox::class, ['customerId' => $this->customer->id])
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 16 && $rows->first()->title === 'Eingang 16');
+
+        $xpath = $this->xpath($component->html());
+        $this->assertSame(1, $xpath->query('//*[@data-disposition-list-table and @data-table-pagination-key="unified-inbox"]')->length);
+        $this->assertSame(1, $xpath->query('//nav[@data-table-pagination-key="unified-inbox" and @data-table-page-name="inboxPage"]')->length);
+        $row = $xpath->query('//*[@data-table-row-click="details" and @tabindex="0"]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $row);
+        $this->assertSame(4, $xpath->query('.//*[@role="cell"]', $row)->length);
+        $action = $xpath->query('.//button[@aria-label="Angaben prüfen: Eingang 16" and @tabindex="-1"]', $row)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $action);
+        foreach (['x-on:keydown.enter', 'x-on:keydown.space'] as $listener) {
+            $this->assertSame('$event.stopPropagation()', $action->getAttribute($listener));
+        }
+        $this->assertSame(0, $xpath->query('.//*[@tabindex="0"] | .//button[not(@tabindex="-1")] | .//a[@href]', $row)->length);
+        $this->assertSame(1, $xpath->query('.//time[@datetime and starts-with(normalize-space(.),"Geändert am ")]', $row)->length);
+
+        $component->call('gotoPage', 2, 'inboxPage')
+            ->assertViewHas('rows', fn ($rows) => $rows->pluck('title')->all() === ['Eingang 1'])
+            ->set('channel', 'email')->call('setStatus', 'waiting')
+            ->assertSee('Keine Eingänge für diese Auswahl.')->assertSee('Filter zurücksetzen')
+            ->call('resetFilters')->assertSet('channel', 'all')->assertSet('status', 'all')
+            ->assertSet('paginators.inboxPage', 1)->assertSet('customerId', $this->customer->id)
+            ->assertSee('Eingang 16')->assertDontSee('Fremder Eingang')->assertDontSee('Filter zurücksetzen');
+    }
+
     public function test_empty_offers_guide_to_the_permitted_inbox_or_reset_the_active_filters(): void
     {
         $component = Livewire::test(CommercialOfferIndex::class, ['headerInPage' => true, 'customerId' => $this->customer->id])

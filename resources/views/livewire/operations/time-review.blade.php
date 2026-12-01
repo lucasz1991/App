@@ -73,18 +73,28 @@ $warnings = $detailWarnings;
                 <header class="ops-toolbar"><div class="ops-actions">@if($exports)<x-ui.forms.checkbox wire:model.live="selected" value="{{ $entry->id }}" aria-label="Zeitmeldung auswählen" />@endif<div><p class="ops-kicker">{{ $entry->user?->name }} · Revision {{ $entry->revision }} · {{ $entry->contextLabel() }}</p><h2>{{ $entry->plan_snapshot['title'] ?? $entry->contextLabel() }}</h2></div></div><x-operations.status :value="$entry->status" /></header>
                 <dl class="ops-meta">@if(!empty($entry->plan_snapshot['starts_at']) && !empty($entry->plan_snapshot['ends_at']))<div><dt>Plan · {{ $entry->timezone }}</dt><dd>{{ \Carbon\CarbonImmutable::parse($entry->plan_snapshot['starts_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }} – {{ \Carbon\CarbonImmutable::parse($entry->plan_snapshot['ends_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }}</dd></div>@endif<div><dt>Ist · {{ $entry->timezone }}</dt><dd>{{ $entry->starts_at->format('d.m. H:i') }} – {{ $entry->ends_at?->format('d.m. H:i') ?? 'Läuft' }}</dd></div><div><dt>Pause</dt><dd>{{ intdiv($entry->pause_seconds,60) }} min</dd></div><div><dt>Netto</dt><dd>{{ \App\Support\Operations\OperationsDateTime::duration($entry->netSeconds()) }}</dd></div>@if($workTimeReady)<div><dt>Kontogutschrift</dt><dd>{{ ($credited = $entry->creditedSeconds()) === null ? 'Nicht bewertet' : \App\Support\Operations\OperationsDateTime::duration($credited) }}</dd></div>@endif</dl>
                 @if($entry->relationLoaded('activities') && $entry->activities->isNotEmpty())<x-tables.table :columns="[['label'=>'Abschnitt','key'=>'kind'],['label'=>'Beginn','key'=>'starts_at'],['label'=>'Ende','key'=>'ends_at'],['label'=>'Bewertung','key'=>'source']]" :items="$entry->activities" row-view="components.tables.rows.time.activity-row" />@endif
+                @unless($exports)
+                    <p class="ops-muted">Vertragliches Tages-Soll am Starttag:
+                        {{ $detailWorkModel ? \App\Support\Operations\OperationsDateTime::duration(60 * ($detailWorkModel->daily_minutes[$entry->starts_at->setTimezone($detailWorkModel->timezone)->dayOfWeekIso] ?? 0)) : 'Kein Arbeitsmodell hinterlegt' }}
+                    </p>
+                @endunless
                 @if($warnings)<div class="ops-actions">@foreach($warnings as $warning)<x-ui.badge color="amber" size="sm">{{ $warning }}</x-ui.badge>@endforeach</div>@endif
                 @if($dayReview = $entry->plan_snapshot['day_review'] ?? null)
                     <section aria-label="Bestätigte Tageszuordnung" class="ops-stack">
                         <h3 class="font-semibold">Bestätigte Tageszuordnung</h3>
                         <dl class="ops-meta">
                             <div><dt>Standardarbeit</dt><dd>{{ \App\Support\Operations\OperationsDateTime::duration($dayReview['standard_seconds']) }}</dd></div>
-                            @foreach($dayReview['duties'] as $duty)
+                            @foreach($entry->reviewedDuties() as $duty)
                                 <div><dt>{{ $duty['title'] }}</dt><dd>
                                     @if($duty['performed'])
                                         {{ \App\Support\Operations\OperationsDateTime::duration($duty['seconds']) }}
                                         <span class="ops-muted">({{ \Carbon\CarbonImmutable::parse($duty['starts_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }}–{{ \Carbon\CarbonImmutable::parse($duty['ends_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }})</span>
                                     @else Ausgefallen @endif
+                                    <span class="block ops-muted">Geplantes Dienstfenster:
+                                        @if(isset($duty['planned_starts_at'], $duty['planned_ends_at']))
+                                            {{ \Carbon\CarbonImmutable::parse($duty['planned_starts_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }}–{{ \Carbon\CarbonImmutable::parse($duty['planned_ends_at'])->setTimezone($entry->timezone)->format('d.m. H:i') }}
+                                        @else Im damaligen Beleg nicht hinterlegt @endif
+                                    </span>
                                 </dd></div>
                             @endforeach
                         </dl>

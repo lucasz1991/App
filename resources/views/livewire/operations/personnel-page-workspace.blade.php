@@ -107,7 +107,7 @@
         @endif
     @elseif($page === 'time-review')
         @if($view === 'conflicts')
-            <livewire:operations.work-time-capture-review :initial-record-id="$recordId" :key="$contentKey" />
+            <livewire:operations.work-time-capture-review :with-time-cases="true" :initial-record-id="$recordId" :key="$contentKey" />
         @else
             <livewire:operations.time-review :embedded="true" :initial-record-id="$recordId" :key="$contentKey" />
         @endif

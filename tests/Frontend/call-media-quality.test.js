@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cameraCaptureOptions, cameraConstraints, callQualityControls, intervalQuality, videoCounters, shareCaptureOptions, sharePublishOptions } from '../../resources/js/call-media-quality.js';
+import { callCameraTracks } from '../../resources/js/call-camera-tracks.js';
 
 test('camera and screen have independent capture goals and leave codec negotiation to the SDK', () => {
     assert.deepEqual(cameraCaptureOptions('auto').resolution, { width: 1280, height: 720, frameRate: 25 });
@@ -43,7 +44,8 @@ test('audio only stops outgoing capture and restores only video subscriptions it
         setScreenShareEnabled: value => actions.push(['screen', value]),
     }, remoteParticipants: new Map([['u', { trackPublications: tracks }]]) };
     const component = {
-        ...callQualityControls(value => value, {}), room, cameraOn: true, screenSharing: true, connected: true,
+        ...callCameraTracks({}, value => value), ...callQualityControls(value => value, {}),
+        room, cameraOn: true, screenSharing: true, connected: true,
         isActiveRoom: r => r === room, syncLocalMediaState() {},
     };
     await component.setAudioOnly(true);

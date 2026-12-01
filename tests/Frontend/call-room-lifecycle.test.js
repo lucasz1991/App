@@ -77,7 +77,6 @@ for (const startWithVideo of [true, false]) {
     test(`opening a ${startWithVideo ? 'video' : 'voice'} call joins immediately using the browser's default devices`, async () => {
         const component = await fixture({ startWithVideo, reactiveState: true });
         component.watchViewportShape = () => {};
-        component.openCameraPreview = () => assert.fail('opening a call must not start a preview');
         await component.init();
 
         assert.equal(component.connected, true);
@@ -97,28 +96,34 @@ for (const startWithVideo of [true, false]) {
     });
 }
 
-test('cancelling camera settings during a call returns focus and stays in the same room', async () => {
-    const component = await fixture();
+test('one camera click in a voice call publishes the default camera and the next click stops it', async () => {
+    const component = await fixture({ reactiveState: true });
     await component.connect();
-    const room = component.room;
-    let focus = 0;
-    component.openCameraPreview = () => {};
-    component.openCallDeviceSettings({ isConnected: true, focus() { focus++; } });
-    assert.equal(component.deviceSettingsOpen, true);
-    await component.cancelDeviceSettings();
-    assert.equal(component.deviceSettingsOpen, false);
-    assert.equal(focus, 1);
-    assert.equal(component.room, room);
-    assert.equal(component.connected, true);
+    const room = toRaw(component.room);
+    await component.toggleCamera();
+    assert.equal(component.cameraOn, true);
+    assert.deepEqual(room.mediaRequests.map(request => request.kind), ['microphone', 'camera']);
+    assert.equal(room.mediaRequests[1].options.deviceId, undefined);
+    await component.toggleCamera();
+    assert.equal(component.cameraOn, false);
+    assert.equal(component.micOn, true);
+    assert.equal(toRaw(component.room), room);
     await component.disconnect();
 });
 
 test('a denied camera leaves the video participant connected with a working microphone', async () => {
-    const component = await fixture({ startWithVideo: true });
-    const enableTrack = component.enableTrack.bind(component);
-    component.enableTrack = kind => {
-        if (kind === 'camera') throw new DOMException('Camera denied', 'NotAllowedError');
-        return enableTrack(kind);
+    const component = await fixture({ startWithVideo: true, navigator: { mediaDevices: {
+        getUserMedia: () => assert.fail('A permission denial must not trigger fallback capture'),
+    } } });
+    const bindRoomEvents = component.bindRoomEvents.bind(component);
+    let cameraAllowed = false;
+    component.bindRoomEvents = (room, generation) => {
+        bindRoomEvents(room, generation);
+        const enableCamera = room.localParticipant.setCameraEnabled;
+        room.localParticipant.setCameraEnabled = (enabled, options) => {
+            if (enabled && !cameraAllowed) throw new DOMException('Camera denied', 'NotAllowedError');
+            return enableCamera(enabled, options);
+        };
     };
     component.watchViewportShape = () => {};
     await component.init();
@@ -126,6 +131,13 @@ test('a denied camera leaves the video participant connected with a working micr
     assert.equal(component.micOn, true);
     assert.equal(component.cameraOn, false);
     assert.equal(component.deviceSetupNeeded, true);
+    const room = component.room;
+    cameraAllowed = true;
+    await component.toggleCamera();
+    assert.equal(component.cameraOn, true);
+    assert.equal(component.micOn, true);
+    assert.equal(component.deviceSetupNeeded, false);
+    assert.equal(component.room, room);
     await component.disconnect();
 });
 
@@ -203,7 +215,7 @@ test('the camera control can cancel an active quality switch before it acquires 
     const room = new FakeRoom();
     Object.assign(component, { room, connected: true, cameraOn: true, profileBusy: true, cameraProfileChanging: true });
     let stopped = 0;
-    component.stopConfiguredCamera = async owner => { assert.equal(owner, room); stopped++; };
+    component.disableCamera = async owner => { assert.equal(owner, room); stopped++; };
     let starts = 0;
     component.enableTrack = async () => { starts++; };
     await component.toggleCamera();

@@ -12,7 +12,8 @@
         ]" />
     @endisset
     @if($rows->total())
-        <ul class="rt-personal-requests__list" wire:loading.attr="aria-busy" wire:target="showRequestFilter">
+        <x-operations.viewport-pager :id="'employee-requests-'.$filter" label="Anfragen" :paginator="$rows" page-size="3" desktop-size="6" min-item-height="88">
+        <ul class="rt-personal-requests__list" data-viewport-items wire:loading.attr="aria-busy" wire:target="showRequestFilter">
             @foreach($rows as $request)
                 @php
                     $start = $request['starts_at']->setTimezone($request['timezone']);
@@ -20,7 +21,7 @@
                     $canRespond = $request['can_respond'] ?? true;
                     $status = $request['status'] ?? 'requested';
                 @endphp
-                <li @class(['rt-personal-request', 'rt-personal-request--answered' => !$canRespond]) wire:key="personal-request-{{ $request['type'] }}-{{ $request['id'] }}-{{ $request['revision'] }}" data-personal-request="{{ $request['type'] }}-{{ $request['id'] }}">
+                <li @class(['rt-personal-request', 'rt-personal-request--answered' => !$canRespond]) wire:key="personal-request-{{ $request['type'] }}-{{ $request['id'] }}-{{ $request['revision'] }}" data-viewport-item data-personal-request="{{ $request['type'] }}-{{ $request['id'] }}">
                     <button type="button" class="rt-personal-request__open" wire:click="openConsentRequest('{{ $request['type'] }}', {{ $request['id'] }}, {{ $request['revision'] }})" wire:loading.attr="disabled" wire:target="openConsentRequest,respondToRequest"
                         aria-label="{{ $request['label'] }} {{ $request['title'] }} vom {{ $start->format('d.m.Y') }} {{ $canRespond ? 'prüfen und beantworten' : 'ansehen' }}">
                         <span class="rt-personal-request__date" aria-hidden="true"><span>{{ $start->locale('de')->isoFormat('dd') }}</span><strong>{{ $start->format('d') }}</strong><span>{{ $start->locale('de')->isoFormat('MMM') }}</span></span>
@@ -37,7 +38,7 @@
                 </li>
             @endforeach
         </ul>
-        @if($rows->hasPages())<div class="rt-personal-requests__pagination"><x-tables.pagination :paginator="$rows" label="Antragsseiten" /></div>@endif
+        </x-operations.viewport-pager>
     @else
         <div class="rt-personal-requests__empty">
             <i class="fal fa-inbox" aria-hidden="true"></i>

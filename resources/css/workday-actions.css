@@ -117,6 +117,21 @@ html.dark .rt-personal-work .rt-day-clock[data-clock-state="running"] .rt-day-cl
     background: var(--personal-signal) !important;
     border-color: var(--personal-signal) !important;
 }
+.rt-personal-work .rt-day-clock[data-compact-action-clock] { padding: 12px 14px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__header { margin-bottom: 6px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__header h2 { font-size: 14px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__start { gap: 8px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__state { font-size: 14px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__meta, .rt-day-clock[data-compact-action-clock] .rt-clock-transfer { font-size: 12px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__duration { font-size: 28px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__controls { gap: 8px; margin-top: 8px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__duty { margin-top: 8px; padding-top: 8px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+.rt-day-clock[data-compact-action-clock] .rt-day-clock__more .rt-ui-button { font-size: 12px; padding-inline: 0; }
+@media (max-width: 600px) {
+    .rt-personal-work .rt-day-clock[data-compact-action-clock] .rt-day-clock__start { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .rt-day-clock[data-compact-action-clock] .rt-day-clock__start > button { width: auto; max-width: 144px; font-size: 12px; padding-inline: 10px; }
+}
 .rt-day-clock .rt-clock-more > summary { color: var(--personal-muted); }
 .rt-day-clock .ops-errors { margin-block-end: 12px; }
 .rt-day-clock .rt-clock-conflict { margin-block-end: 12px; }

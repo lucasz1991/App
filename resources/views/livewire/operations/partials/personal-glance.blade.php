@@ -16,9 +16,9 @@
     }
     $tiles = [
         ['key' => 'duties', 'label' => 'Dienste', 'value' => (string) $weekDuties->count(), 'hint' => 'In den nächsten 7 Tagen', 'tab' => 'schedule'],
-        ['key' => 'time', 'label' => 'Zeiten', 'value' => $timeComplete === null ? '–' : ($timeComplete ? 'Erledigt' : $openTimes.' offen'), 'hint' => $timeHint, 'method' => $timeComplete === false ? 'openCurrentTimeIssues' : null, 'tab' => 'time', 'tone' => $timeComplete === true ? 'success' : ($timeComplete === false ? 'attention' : 'neutral')],
+        ['key' => 'time', 'label' => 'Zeiten', 'value' => $timeComplete === null ? '–' : ($timeComplete ? 'Erledigt' : $openTimes.' offen'), 'display_value' => $timeComplete === null ? '–' : (string) $openTimes, 'display_label' => $timeComplete === null ? 'Zeiten' : 'Zeiten offen', 'hint' => $timeHint, 'method' => $timeComplete === false ? 'openCurrentTimeIssues' : null, 'tab' => 'time', 'tone' => $timeComplete === true ? 'success' : ($timeComplete === false ? 'attention' : 'neutral')],
         ['key' => 'tasks', 'label' => 'Aufgaben', 'value' => $taskCount === null ? '—' : (string) $taskCount, 'hint' => $taskCount === null ? 'Aufgaben derzeit nicht verfügbar' : 'Offene Freigaben, Rückfragen und Angebote', 'method' => 'openTasks', 'tone' => $taskCount ? 'attention' : 'neutral'],
-        ['key' => 'requests', 'label' => 'Anfragen', 'value' => $requestCount.' offen', 'hint' => 'Dienste und Zeiträume beantworten', 'tab' => 'requests', 'tone' => $requestCount ? 'attention' : 'neutral'],
+        ['key' => 'requests', 'label' => 'Anfragen', 'value' => $requestCount.' offen', 'display_value' => (string) $requestCount, 'hint' => 'Dienste und Zeiträume beantworten', 'tab' => 'requests', 'tone' => $requestCount ? 'attention' : 'neutral'],
     ];
 @endphp
 <x-operations.workday-shortcuts :items="$tiles" :compact="true" />

@@ -3,6 +3,7 @@
 namespace App\Services\Operations;
 
 use App\Models\ShiftAssignment;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\WorkTimeActivity;
 use App\Models\WorkTimeEntry;
@@ -19,6 +20,30 @@ use Illuminate\Validation\ValidationException;
 class WorkTimeActivityService
 {
     public const KINDS = ['work' => 'Arbeit', 'preparation' => 'Vorbereitung', 'driving' => 'Fahrt', 'shunting' => 'Rangieren', 'travel' => 'Anreise', 'waiting' => 'Wartezeit', 'on_call' => 'Bereitschaft', 'break' => 'Pause', 'internal' => 'Interne Arbeit', 'training' => 'Schulung'];
+
+    public function pinned(User $actor): array
+    {
+        return array_values(array_intersect((array) Setting::getValueUncached('work_clock_pins', (string) $actor->id), array_diff(array_keys(self::KINDS), ['break'])));
+    }
+
+    public function setPinned(User $actor, string $kind, bool $pin): array
+    {
+        OperationsAccess::own($actor, $actor->id);
+        abort_unless(isset(self::KINDS[$kind]) && $kind !== 'break', 422);
+
+        return OperationsTransaction::run(function () use ($actor, $kind, $pin) {
+            User::lockForUpdate()->findOrFail($actor->id);
+            $current = $this->pinned($actor);
+            if ($pin && ! in_array($kind, $current, true) && count($current) < 3) {
+                $current[] = $kind;
+            } elseif (! $pin) {
+                $current = array_values(array_diff($current, [$kind]));
+            }
+            Setting::setValue('work_clock_pins', (string) $actor->id, $current);
+
+            return $current;
+        }, 3);
+    }
 
     public function begin(WorkTimeEntry $entry, CarbonImmutable $at): void
     {

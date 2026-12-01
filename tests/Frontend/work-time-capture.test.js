@@ -183,7 +183,8 @@ test('offline projection exposes pending work and only links directly to a singl
     component.offline = true;
     await component.restore();
     assert.equal(component.active.status, 'running');
-    assert.equal(component.transferStatus(), 'Offline · 1 ausstehend · 1 Konflikt');
+    assert.equal(component.transferStatus(), 'Offline · 1 auf diesem Gerät gespeichert · 1 Konflikt');
+    assert.deepEqual(component.localBookings.map(item => [item.id, item.conflict]), [['start', false], ['first-conflict', true]]);
     assert.equal(component.conflictEventKey, conflict.event_key);
     assert.equal(component.conflictReason, conflict.conflict_reason);
 

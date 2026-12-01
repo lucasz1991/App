@@ -41,6 +41,9 @@ class PersonalWorkspace extends Component
         abort_unless($definition, 503);
 
         return view('livewire.operations.personal-workspace', ['definition' => $definition])
-            ->layout('layouts.master', ['contentMode' => $this->area === 'work' ? 'viewport' : null]);
+            ->layout('layouts.master', [
+                'contentMode' => in_array($this->area, ['work', 'absences'], true) ? 'viewport' : null,
+                'documentHead' => ['viewport' => 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'],
+            ]);
     }
 }

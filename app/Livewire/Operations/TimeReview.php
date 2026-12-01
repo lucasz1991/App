@@ -10,6 +10,7 @@ use App\Services\Operations\PersonnelScopeService;
 use App\Services\Operations\WorkTimeExportAccessService;
 use App\Services\Operations\WorkTimeExtensionService;
 use App\Services\Operations\WorkTimeService;
+use App\Services\Operations\WorkforceAccountService;
 use App\Support\Exports\CsvDownload;
 use App\Support\Operations\OperationsAccess;
 use App\Support\Operations\ReportingPeriod;
@@ -326,6 +327,7 @@ class TimeReview extends Component
         $entries->each(fn ($entry) => $entry->setAttribute('time_comparison', app(WorkTimeService::class)->comparison($entry)));
 
         return view('livewire.operations.time-review', [
+            'detailWorkModel' => $detailEntry ? app(WorkforceAccountService::class)->effectiveModel($detailEntry->user_id, $detailEntry->starts_at) : null,
             'workTimeReady' => WorkTimeSchema::ready(),
             'showPayrollReferences' => $this->exports && $this->exportProfile === 'v1' && Schema::hasTable('employee_payroll_references'),
             'detailWarnings' => $detailEntry ? app(WorkTimeService::class)->warnings($detailEntry) : [],

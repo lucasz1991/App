@@ -91,8 +91,9 @@ class IndependentIntakeFormUiTest extends TestCase
             ->call('addManualPosition')->assertSet('manualEditorOpen', true)
             ->set('proposalForm.demand', $this->demand())->call('saveManualPosition')->assertHasNoErrors()
             ->assertSee('Synthetic service');
-        $this->assertUsableButton($component->html(), "confirmDrawerPosition('inquiry')");
-        $component->call('confirmDrawerPosition', 'inquiry')->assertHasNoErrors();
+        $proposalId = $source->proposals()->sole()->id;
+        $this->assertUsableButton($component->html(), "confirmDrawerPosition('inquiry',{$proposalId})");
+        $component->call('confirmDrawerPosition', 'inquiry', $proposalId)->assertHasNoErrors();
         $source->refresh();
         $this->assertSame('manual', $source->processing_mode);
         $this->assertNull($source->processed_source_revision);

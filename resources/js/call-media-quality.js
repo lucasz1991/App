@@ -44,7 +44,7 @@ export function callQualityControls(raw, labels, pilot) {
             const room = raw(this.room);
             const generation = this.connectionGeneration;
             if (!room || !this.canControlMedia || this.profileBusy || this.cameraBusy || this.audioOnly
-                || this.deviceSettingsOpen || !['auto', 'saver'].includes(profile)
+                || !['auto', 'saver'].includes(profile)
                 || (!manual && (!this.cameraOn || (profile === 'auto' && this.cameraProfile === 'saver')))) return false;
             if (profile === this.effectiveCameraProfile) {
                 if (manual) this.cameraProfile = profile;
@@ -61,8 +61,7 @@ export function callQualityControls(raw, labels, pilot) {
                     return false;
                 } else if (publication?.track && publication.isMuted) {
                     // A later explicit unmute must use the selected capture profile.
-                    if (this.cameraSelectionCommitted) await this.stopConfiguredCamera(room);
-                    else await room.localParticipant.unpublishTrack(publication.track, true);
+                    await this.disableCamera(room, { unpublish: true });
                 }
                 if (!this.isActiveRoom(room, generation) || !this.canControlMedia) return false;
                 this.effectiveCameraProfile = profile;
@@ -109,8 +108,7 @@ export function callQualityControls(raw, labels, pilot) {
                 if (enabled && this.screenSharing) await room.localParticipant.setScreenShareEnabled(false);
                 if (!this.isActiveRoom(room)) return;
                 if (enabled && this.cameraOn) {
-                    if (this.cameraSelectionCommitted) await this.stopConfiguredCamera(room);
-                    else await room.localParticipant.setCameraEnabled(false);
+                    await this.disableCamera(room);
                 }
                 if (!this.isActiveRoom(room)) return;
                 this.suspendQualitySession();

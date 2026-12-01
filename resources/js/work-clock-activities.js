@@ -1,6 +1,22 @@
-export function workClockActivities(labels) {
+export function workClockActivities(labels, pins = []) {
     return {
-        labels, search: '', correcting: false, openedEntry: null, openedRevision: null,
+        labels, pins, savingPin: false, pinNotice: '', search: '', correcting: false, openedEntry: null, openedRevision: null,
+        async togglePin(kind) {
+            if (this.offline || this.savingPin || !Object.hasOwn(this.labels, kind)) return;
+            const pin = !this.pins.includes(kind);
+            this.savingPin = true;
+            try {
+                const saved = await this.$wire.setActivityPin(kind, pin);
+                if (!Array.isArray(saved)) throw new Error('Speichern fehlgeschlagen.');
+                this.pins = saved;
+                this.pinNotice = pin && !this.pins.includes(kind) ? 'Drei Tätigkeiten sind bereits angeheftet.'
+                    : this.labels[kind] + (pin ? ' angeheftet.' : ' gelöst.');
+            } catch {
+                this.pinNotice = 'Auswahl konnte nicht gespeichert werden. Bitte erneut versuchen.';
+            } finally {
+                this.savingPin = false;
+            }
+        },
         get quickKinds() {
             const source = this.active?.suggested_kinds || [];
             return source.filter(kind => this.labels[kind] && kind !== this.active?.kind).slice(0, 3);
@@ -32,6 +48,7 @@ export function workClockActivities(labels) {
         openActivities(correction = false) {
             if (this.active?.status !== 'running') return;
             this.search = '';
+            this.pinNotice = '';
             this.correcting = correction;
             this.openedEntry = this.active.capture_id;
             this.openedRevision = this.active.revision;

@@ -17,7 +17,7 @@
     Reiterleiste nach dem APG-Muster: Pfeiltasten, Pos1 und Ende bewegen den Fokus,
     Standard: Fokus aktiviert den Reiter, dessen Inhalt bereits vorliegt.
     Mit action: Klick/Enter lädt den Bereich serverseitig; Fokus bleibt beim Reiter.
-    Jeder Eintrag: ['label' => …, 'count' => optional, 'countExpression' => optional (Alpine,
+    Jeder Eintrag: ['label' => …, 'compactLabel' => optionales mobiles Kurzlabel, 'count' => optional, 'countExpression' => optional (Alpine,
     zählt live mit, z. B. für Auswahlfelder), 'alert' => optional bool, 'icon' => optional FA-Klassen].
     Standard für Inhaltsreiter. Bereichsumschaltungen ohne Reiterpanel laufen über
     x-ui.buttons.multi-toggle; x-ui.accordion.tabs nur dort, wo Wischgesten gebraucht werden.
@@ -45,7 +45,12 @@
             @if(filled($tab['icon'] ?? null))
                 <i class="{{ $tab['icon'] }}" aria-hidden="true"></i>
             @endif
-            <span>{{ $tab['label'] }}</span>
+            @if(filled($tab['compactLabel'] ?? null))
+                <span class="max-sm:sr-only">{{ $tab['label'] }}</span>
+                <span class="sm:hidden" aria-hidden="true">{{ $tab['compactLabel'] }}</span>
+            @else
+                <span>{{ $tab['label'] }}</span>
+            @endif
             @if(filled($tab['countExpression'] ?? null))
                 <span class="rt-ops-panel__count" x-text="{{ $tab['countExpression'] }}">{{ $tab['count'] ?? '' }}</span>
             @elseif(isset($tab['count']) && $tab['count'] !== '' && $tab['count'] !== null)

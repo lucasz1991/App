@@ -6,6 +6,7 @@ use App\Models\PersonnelTraining;
 use App\Models\ShiftAssignment;
 use App\Models\WorkTimeEntry;
 use App\Services\Operations\WorkTimeExtensionService;
+use App\Services\Operations\WorkTimeActivityService;
 use App\Services\Operations\WorkTimeService;
 use App\Services\Operations\WorkforceAccountService;
 use App\Support\Operations\ReportingPeriod;
@@ -28,6 +29,13 @@ use Livewire\Attributes\On;
  */
 trait TracksWorkTime
 {
+    public function setActivityPin(string $kind, bool $pin, WorkTimeActivityService $activities): array
+    {
+        $this->access();
+
+        return $activities->setPinned(auth()->user(), $kind, $pin);
+    }
+
     abstract private function access(): void;
     abstract private function displayTimezone(): string;
     abstract private function withFormErrors(string $prefix, callable $action): mixed;
@@ -398,6 +406,7 @@ trait TracksWorkTime
             'clockOffers' => $clockOffers,
             'clockDuty' => $clockOffers->first(fn ($assignment) => $assignment->shift->starts_at->lte($now->addMinutes(config('operations.clock_start_early_minutes')))),
             'clockTargetMinutes' => $model ? ($model->daily_minutes[$now->setTimezone($model->timezone)->dayOfWeekIso] ?? null) : null,
+            'clockPins' => $showClock ? app(WorkTimeActivityService::class)->pinned(auth()->user()) : [],
             'clockEndedToday' => $showClock && ! $activeTime && WorkTimeEntry::where('user_id', auth()->id())
                 ->where('ends_at', '>=', $now->startOfDay()->utc())->where('ends_at', '<=', $now->utc())->exists(),
             'correctingEntry' => $this->correctionOpen && $this->correctingId

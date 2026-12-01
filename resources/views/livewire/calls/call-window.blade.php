@@ -33,7 +33,6 @@
             microphoneBusy: @js(__('app.calls_microphone_busy')),
             cameraBusy: @js(__('app.calls_camera_busy')),
             effectFailed: @js(__('app.calls_camera_effect_failed')),
-            cameraSetupFailed: @js(__('app.calls_camera_setup_failed')),
             profileFailed: @js(__('app.calls_profile_failed')),
             shareZoom: @js(__('app.calls_share_zoom')),
             shareFit: @js(__('app.calls_share_fit')),
@@ -49,27 +48,7 @@
     x-on:rt-call-waiting.window="setWaiting($event.detail.waiting)"
     x-on:keydown.escape="if (panelOpen && ! $event.defaultPrevented) { closePanel(); $event.stopPropagation() }"
 >
-    <section x-show="deviceSettingsOpen" x-cloak
-             x-on:keydown.escape.stop.prevent="cancelDeviceSettings()"
-             class="flex h-full min-h-0 flex-col overflow-y-auto bg-rt-anthracite p-3 text-white sm:p-6"
-             aria-labelledby="rt-call-device-title">
-        <div class="mx-auto my-auto w-full max-w-xl space-y-4 rounded-2xl border border-white/15 bg-[#171e29] p-4 sm:p-6">
-            <h2 id="rt-call-device-title" tabindex="-1" x-ref="deviceSettingsTitle" class="text-lg font-bold">
-                {{ __('app.calls_setup_camera') }}
-            </h2>
-            @include('livewire.calls.camera-preview')
-            <div class="flex flex-wrap justify-end gap-2 border-t border-white/15 pt-3">
-                <button type="button" x-on:click="cancelDeviceSettings()" :disabled="deviceSettingsBusy" class="min-h-11 rounded-lg px-4 text-sm font-semibold">
-                    {{ __('app.cancel') }}
-                </button>
-                <button type="button" x-on:click="acceptDeviceSettings()" :disabled="deviceSettingsBusy || !cameraPreviewReady || cameraPreviewBusy"
-                        class="min-h-11 rounded-lg bg-rt-red px-4 text-sm font-bold text-white disabled:opacity-50">
-                    {{ __('app.calls_camera_apply') }}
-                </button>
-            </div>
-        </div>
-    </section>
-    <div x-show="!deviceSettingsOpen" class="rt-call-layout flex h-full min-h-0 flex-col overflow-hidden bg-rt-anthracite">
+    <div class="rt-call-layout flex h-full min-h-0 flex-col overflow-hidden bg-rt-anthracite">
 
         {{-- Kopfzeile --}}
         <header class="rt-call-header flex shrink-0 items-center gap-3 px-4 py-3 sm:px-6" :inert="recordingRequiresAcknowledgement"
@@ -618,7 +597,11 @@
                             <option value="saver">{{ __('app.calls_profile_saver') }}</option>
                         </select>
                         <p x-show="protectedCameraOn()" class="text-xs text-rt-muted dark:text-rt-dark-muted">{{ __('app.calls_profile_protected_hint') }}</p>
-                        <button type="button" x-on:click="openCallDeviceSettings($el)" :disabled="!canControlMedia || cameraBusy || profileBusy || audioOnly" class="rounded py-2 text-sm font-bold text-rt-red">{{ __('app.calls_setup_camera') }}</button>
+                        <label x-cloak x-show.important="cameraBlurAvailable()" class="flex items-center gap-2">
+                            <input type="checkbox" :checked="cameraBlurRequested" :disabled="!canControlMedia || cameraBusy || profileBusy || audioOnly"
+                                   x-on:change="await setCameraBlur($el.checked); $el.checked = cameraBlurRequested" class="rounded text-rt-red">
+                            <span>{{ __('app.calls_camera_blur') }}</span>
+                        </label>
                     </div>
                     <label class="flex items-start gap-2">
                         <input type="checkbox" :checked="audioOnly" :disabled="!connected || profileBusy || cameraBusy || screenShareBusy" x-on:change="await setAudioOnly($el.checked); $el.checked = audioOnly" class="mt-0.5 rounded text-rt-red">

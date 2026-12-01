@@ -102,7 +102,7 @@ class AiIntakeDrawerTest extends TestCase
         $tabs = $dom->query('//*[@role="tab" and @aria-selected="true"]');
         $this->assertSame(1, $tabs->length, 'Only the selected native tab is active.');
         $tab = $tabs->item(0);
-        $this->assertSame($name, trim($tab->textContent));
+        $this->assertSame($name, $dom->evaluate('string(./span[not(@aria-hidden)][1])', $tab));
         $this->assertSame('0', $tab->getAttribute('tabindex'));
         $panelId = $tab->getAttribute('aria-controls');
         $this->assertNotSame('', $panelId);
@@ -129,8 +129,10 @@ class AiIntakeDrawerTest extends TestCase
         $source = $this->source();
         $component = $this->drawer($source)->assertDontSeeLivewire(AiIntakeAssistant::class);
         $dom = $this->dom($component->html());
+        $this->assertSame(0, $dom->query('//form[contains(@class,"rt-intake-composer")]')->length, 'Opening a detail must not mount the independent capture composer.');
         $tabs = $dom->query('//*[@role="tab"]');
-        $this->assertSame(['Bearbeiten', 'Original & Anlagen', 'Verlauf', 'Details'], array_map(fn ($tab) => trim($tab->textContent), iterator_to_array($tabs)));
+        $this->assertSame(['Bearbeiten', 'Original & Anlagen', 'Verlauf', 'Prüfen'], array_map(fn ($tab) => $dom->evaluate('string(./span[not(@aria-hidden)][1])', $tab), iterator_to_array($tabs)));
+        $this->assertSame('Original', $dom->evaluate('string(//*[@data-panel-tab="sources"]/span[@aria-hidden="true"])'));
         $this->assertActiveTab($component, 'Bearbeiten');
         $this->assertSame('assisted', $source->fresh()->processing_mode);
         $this->assertNoExternalEffects();
@@ -148,7 +150,11 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertStringContainsString('Wagenuntersuchung (WU)', $review->textContent);
         $this->assertStringContainsString('2 Personen', $review->textContent);
         $render = $component->html();
-        $this->assertLessThan(strpos($render, 'data-intake-visuals'), strpos($render, 'data-field="schedule"'));
+        $this->assertLessThan(strpos($render, 'data-field="role_name"'), strpos($render, 'data-intake-visuals'));
+        $dom = $this->dom($render);
+        $this->assertSame(1, $dom->query('//*[@data-intake-visuals]//time[@datetime="2027-05-13" and not(ancestor::details)]')->length);
+        $this->assertSame(1, $dom->query('//*[@data-intake-visuals]//details[not(@open)]/summary[contains(.,"Monatskalender")]')->length);
+        $this->assertSame(0, $dom->query('//*[@data-intake-drawer-footer]//*[@role="status"]')->length);
         $edit = $this->dom($render)->query('//*[@data-intake-edit-position]')->item(0);
         $this->assertSame('editProposal('.$proposal->id.')', $edit->getAttribute('wire:click'));
         $component->call('editProposal', $proposal->id)->assertSet('proposalForm.demand.role_name', 'WU');
@@ -156,7 +162,7 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertSame('Wagenuntersuchung (WU)', $input->getAttribute('value'));
         $component->call('cancelPositionEdit');
         $this->assertStringNotContainsString('Quellen und Prüfhinweise', $review->textContent);
-        $details = $this->assertActiveTab($component->call('setDetailTab', 'details'), 'Details');
+        $details = $this->assertActiveTab($component->call('setDetailTab', 'details'), 'Prüfen');
         $this->assertStringContainsString('Wagenliste', $details->textContent);
         $this->assertStringContainsString('Qualifikationen & Schichtabschnitte', $details->textContent);
         $this->assertStringContainsString('Quellen und Prüfhinweise', $details->textContent);
@@ -176,7 +182,7 @@ class AiIntakeDrawerTest extends TestCase
         $component->call('setDetailTab', 'communication')->assertSet('detailTab', 'communication');
         $this->assertStringContainsString('Synthetic unsent customer message', $this->assertActiveTab($component, 'Verlauf')->textContent);
         $component->call('setDetailTab', 'details');
-        $this->assertActiveTab($component, 'Details');
+        $this->assertActiveTab($component, 'Prüfen');
         $component->call('setDetailTab', 'review');
         $this->assertActiveTab($component, 'Bearbeiten');
         $this->assertSame($before, $source->fresh()->getRawOriginal());
@@ -242,6 +248,7 @@ class AiIntakeDrawerTest extends TestCase
             ->set('proposalForm.demand.title', 'Incomplete synthetic service')
             ->set('proposalForm.business_path', 'direct_order')->call('saveManualPosition')->assertHasNoErrors();
         $proposal = $source->proposals()->sole();
+        $this->assertStringContainsString('Beginn', $this->dom($component->html())->evaluate('string(//*[@data-intake-drawer-footer]//*[@role="status"])'));
         $component->call('confirmManual')->assertHasErrors('intake');
         $this->assertDatabaseCount('operation_inquiries', 0);
         $this->assertDatabaseCount('orders', 0);
@@ -437,11 +444,13 @@ class AiIntakeDrawerTest extends TestCase
     {
         $source = $this->twoPositionSource();
         $proposals = $source->proposals()->orderBy('position_index')->get();
+        $firstId = $proposals[0]->id;
+        $secondId = $proposals[1]->id;
         $before = $source->getRawOriginal();
         $component = $this->drawer($source)->assertSet('drawerProposalId', $proposals[0]->id);
         $component->assertViewHas('drawerState', fn ($state) => $state['activeProposalId'] === $proposals[0]->id
-            && $state['primary']['action'] === "confirmDrawerPosition('inquiry')"
-            && $state['secondary']['action'] === "confirmDrawerPosition('direct_order')");
+            && $state['primary']['action'] === "confirmDrawerPosition('inquiry',{$firstId})"
+            && $state['secondary']['action'] === "confirmDrawerPosition('direct_order',{$firstId})");
         $dom = $this->dom($component->html());
         foreach ($dom->query('//*[@data-intake-drawer]//button') as $button) {
             $command = $button->getAttribute('wire:click');
@@ -450,12 +459,16 @@ class AiIntakeDrawerTest extends TestCase
         $footer = $dom->query('//*[@data-intake-drawer-footer]')->item(0);
         $this->assertInstanceOf(DOMElement::class, $footer);
         $commands = array_map(fn ($button) => $button->getAttribute('wire:click'), iterator_to_array($dom->query('.//button', $footer)));
-        $this->assertContains("confirmDrawerPosition('inquiry')", $commands);
-        $this->assertContains("confirmDrawerPosition('direct_order')", $commands);
+        $this->assertContains("confirmDrawerPosition('inquiry',{$firstId})", $commands);
+        $this->assertContains("confirmDrawerPosition('direct_order',{$firstId})", $commands);
         $this->assertContains('openAssist', $commands);
+        $this->assertStringContainsString('selectDrawerPosition', $dom->evaluate('string(//*[@data-intake-drawer]//*[@data-rt-custom-select]/@x-data)'));
         $component->call('selectDrawerPosition', $proposals[1]->id)->assertHasNoErrors()
             ->assertSet('drawerProposalId', $proposals[1]->id)
-            ->assertViewHas('drawerState', fn ($state) => $state['activeProposalId'] === $proposals[1]->id);
+            ->assertViewHas('drawerState', fn ($state) => $state['activeProposalId'] === $secondId
+                && $state['primary']['action'] === "confirmDrawerPosition('inquiry',{$secondId})"
+                && $state['secondary']['action'] === "confirmDrawerPosition('direct_order',{$secondId})");
+        $component->call('confirmDrawerPosition', 'direct_order', $firstId)->assertHasErrors('intake');
         $this->assertSame($before, $source->fresh()->getRawOriginal());
         $this->assertDatabaseCount('operation_inquiries', 0);
         $this->assertDatabaseCount('operation_audits', 0);
@@ -502,11 +515,13 @@ class AiIntakeDrawerTest extends TestCase
         $source = $this->twoPositionSource();
         [$first, $second] = $source->proposals()->orderBy('position_index')->get()->all();
         $firstBefore = $first->getRawOriginal();
-        $this->drawer($source)->call('selectDrawerPosition', $second->id)
-            ->call('confirmDrawerPosition', 'direct_order')->assertHasNoErrors()
+        $component = $this->drawer($source)->call('selectDrawerPosition', $second->id)
+            ->call('confirmDrawerPosition', 'direct_order', $second->id)->assertHasNoErrors()
             ->assertSet('drawerProposalId', $second->id)
             ->assertViewHas('drawerState', fn ($state) => $state['primary']['action'] === 'openPlanning('.$second->id.','.$second->fresh()->revision.')'
                 && $state['secondary']['key'] === 'order');
+        $component->call('confirmDrawerPosition', 'direct_order', $second->id)->assertHasErrors('intake')
+            ->assertSet('drawerProposalId', $second->id);
         $this->assertDatabaseCount('operation_inquiries', 1);
         $this->assertDatabaseCount('orders', 1);
         $this->assertNotNull($second->fresh()->inquiry->order_id);
@@ -552,7 +567,9 @@ class AiIntakeDrawerTest extends TestCase
         Gate::define('operations.inquiries.manage', fn () => true);
         Gate::define('operations.manage', fn () => false);
         $this->actingAs($limited);
-        $this->drawer($source)->call('confirmDrawerPosition', 'direct_order')->assertStatus(403);
+        $component = $this->drawer($source);
+        $this->assertStringContainsString('Freigabeberechtigung', $this->dom($component->html())->evaluate('string(//*[@data-intake-drawer-footer]//*[@role="status"])'));
+        $component->call('confirmDrawerPosition', 'direct_order')->assertStatus(403);
         $this->assertSame($before, $source->fresh()->getRawOriginal());
         $this->assertSame($proposalsBefore, $source->proposals()->get()->map->getRawOriginal()->all());
         $this->assertDatabaseCount('operation_inquiries', 0);
@@ -611,11 +628,31 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertNoExternalEffects();
     }
 
+    public function test_revision_change_keeps_the_open_draft_until_explicit_cancellation(): void
+    {
+        $source = $this->twoPositionSource();
+        $proposal = $source->proposals()->orderBy('position_index')->first();
+        $component = $this->drawer($source)->call('editProposal', $proposal->id)
+            ->set('proposalForm.demand.title', 'Offener Entwurf');
+        $source->increment('revision');
+
+        $component->call('$refresh')->assertSet('proposalForm.demand.title', 'Offener Entwurf')
+            ->assertViewHas('drawerState', fn ($state) => $state['primary']['disabled'] && $state['cancelAction'] === 'cancelPositionEdit');
+        $dom = $this->dom($component->html());
+        $this->assertStringContainsString('inzwischen geändert', $dom->evaluate('string(//*[@data-intake-drawer-footer]//*[@role="status"])'));
+        $component->call('cancelPositionEdit')
+            ->assertViewHas('drawerState', fn ($state) => $state['primary']['key'] === 'refresh' && ! $state['primary']['disabled'])
+            ->call('select', $source->id)->assertSet('selectedRevision', $source->fresh()->revision);
+        $this->assertNotSame('Offener Entwurf', $proposal->fresh()->payload['demand']['title']);
+        $this->assertNoExternalEffects();
+    }
+
     public function test_paused_source_cannot_be_accepted_through_a_new_footer_action(): void
     {
         $source = $this->twoPositionSource(['status' => 'paused', 'paused_at' => now()]);
         $before = $source->getRawOriginal();
         $this->drawer($source)->assertViewHas('drawerState', fn ($state) => $state['primary'] === null && $state['secondary'] === null)
+            ->assertSee('Die Übernahme ist für diesen pausierten Eingang gesperrt.')
             ->call('confirmDrawerPosition', 'direct_order')->assertHasErrors('intake');
         $this->assertSame($before, $source->fresh()->getRawOriginal());
         $this->assertDatabaseCount('operation_inquiries', 0);

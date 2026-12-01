@@ -6,6 +6,8 @@ use App\Livewire\Employees\Profile as EmployeeProfile;
 use App\Livewire\Operations\TimeAdministration;
 use App\Livewire\Operations\PersonnelPageWorkspace;
 use App\Livewire\Operations\WorkforceAccounts;
+use App\Livewire\Operations\WorkTimeCaptureReview;
+use App\Models\WorkTimeEntry;
 use App\Models\EmployeeQualification;
 use App\Models\OperationsMonthClosing;
 use App\Models\PersonnelTask;
@@ -58,6 +60,26 @@ class PersonnelPageWorkspaceTest extends TestCase
         }
 
         return $manager->fresh();
+    }
+
+    public function test_case_list_filters_corrections_and_plan_variances_within_review_scope(): void
+    {
+        $manager = $this->manager(['operations.time.review']);
+        $attributes = ['starts_at' => '2027-05-01 08:00:00', 'ends_at' => '2027-05-01 16:00:00', 'timezone' => 'UTC',
+            'work_context' => 'internal', 'status' => 'submitted', 'plan_snapshot' => ['starts_at'=>'2027-05-01T08:00:00Z','ends_at'=>'2027-05-01T15:00:00Z']];
+        $entry = WorkTimeEntry::create(['user_id' => $this->employee->id] + $attributes);
+        WorkTimeEntry::create(['user_id' => $this->outside->id] + $attributes);
+        $corrected = WorkTimeEntry::create(['user_id' => $this->employee->id, 'plan_snapshot' => []] + $attributes);
+        $corrected->revisions()->create(['revision' => 1, 'action' => 'returned', 'snapshot' => ['net_seconds' => 28800], 'actor_id' => $manager->id, 'created_at' => now()]);
+        $this->actingAs($manager);
+        Livewire::test(PersonnelPageWorkspace::class, ['page' => 'time-review'])->assertSet('view', 'conflicts');
+        Livewire::test(WorkTimeCaptureReview::class, ['withTimeCases' => true])
+            ->assertSee($this->employee->name)->assertDontSee($this->outside->name)
+            ->set('cause', 'changed')->assertSee('Änderungsverlauf prüfen')->assertDontSee('Plan und Ist prüfen')
+            ->set('cause', 'plan')->assertSee('Plan und Ist prüfen')->assertDontSee('Änderungsverlauf prüfen')
+            ->set('cause', 'conflict')->assertSee('Für diese Auswahl gibt es keine offenen Klärfälle.');
+        Livewire::test(PersonnelPageWorkspace::class, ['page'=>'time-review', 'context'=>['record'=>$entry->id]])
+            ->assertSet('view', 'times');
     }
 
     public function test_people_has_exactly_four_authorized_main_views(): void

@@ -1,5 +1,6 @@
-<section class="rt-personal-calendar" data-personal-calendar data-calendar-view="{{ $viewMode }}" aria-label="Mein Kalender"
-    x-data="{ calendarSelection: null, calendarHover: null, calendarFocus: null }">
+@php($calendarScope = 'personal-calendar-'.(isset($__livewire) ? $__livewire->getId() : 'preview'))
+<section class="rt-personal-calendar" data-personal-calendar data-calendar-view="{{ $viewMode }}" data-calendar-pane="grid" aria-label="Mein Kalender"
+    x-data="{ calendarSelection: null, calendarHover: null, calendarFocus: null, calendarPane: 'grid' }" x-bind:data-calendar-pane="calendarPane">
     <header class="rt-pcal-toolbar">
         <div class="rt-pcal-period-nav" role="group" aria-label="Kalenderzeitraum">
             <x-ui.buttons.button-basic type="button" mode="link" class="rt-pcal-arrow" wire:click="previousPeriod" wire:loading.attr="disabled" wire:target="previousPeriod,nextPeriod,today" aria-label="Vorheriger Zeitraum"><i class="far fa-chevron-left" aria-hidden="true"></i></x-ui.buttons.button-basic>
@@ -18,12 +19,25 @@
         @error('anchorDate')<p class="rt-pcal-validation" role="alert">Bitte wähle ein gültiges Kalenderdatum.</p>@enderror
     </header>
 
+    @if($viewMode !== 'list')
+        <div class="rt-pcal-pane-controls" role="group" aria-label="Kalenderinhalt">
+            <button type="button" class="rt-pcal-pane-control" x-bind:aria-pressed="calendarPane === 'grid'" aria-controls="{{ $calendarScope }}-main"
+                x-on:click="calendarPane = 'grid'; $nextTick(() => $el.closest('[data-personal-calendar]').querySelector('.rt-pcal-month-day.is-selected, .rt-pcal-grid-date.is-selected')?.focus({preventScroll:true}))">
+                <i class="far fa-calendar" aria-hidden="true"></i>{{ $viewMode === 'month' ? 'Monatsbild' : 'Zeitraster' }}
+            </button>
+            <button type="button" class="rt-pcal-pane-control" x-bind:aria-pressed="calendarPane === 'agenda'" aria-controls="{{ $calendarScope }}-agenda"
+                x-on:click="calendarPane = 'agenda'; $nextTick(() => $el.closest('[data-personal-calendar]').querySelector('.rt-pcal-day-detail [data-viewport-item]:not([hidden]) [data-personal-event], .rt-pcal-day-detail h3')?.focus({preventScroll:true}))">
+                <i class="far fa-list-ul" aria-hidden="true"></i>Tagestermine <span>{{ count($calendarLayout['selected_day']['segments'] ?? []) }}</span>
+            </button>
+        </div>
+    @endif
+
     <div class="rt-pcal-content" wire:loading.class="is-loading" wire:target="switchView,selectCalendarDay,previousPeriod,nextPeriod,today,anchorDate">
         @if($viewMode === 'list')
-            <x-operations.personal-calendar-agenda :days="$calendarLayout['days']->filter(fn ($day) => count($day['segments']) > 0)" id-prefix="personal-list" />
+            <x-operations.personal-calendar-agenda :days="$calendarLayout['days']->filter(fn ($day) => count($day['segments']) > 0)" id-prefix="personal-list" :list="true" />
         @else
-            <div class="rt-pcal-layout">
-                <div class="rt-pcal-main">
+            <div class="rt-pcal-layout" style="--pcal-month-weeks:{{ max(1, (int) ceil($calendarLayout['days']->count() / 7)) }};--pcal-month-min:{{ 40 + max(1, (int) ceil($calendarLayout['days']->count() / 7)) * 38 }}px">
+                <div class="rt-pcal-main" id="{{ $calendarScope }}-main">
                     @if($viewMode === 'month')
                         <div class="rt-pcal-month" role="group" aria-label="Monatskalender · Balken von 0 bis 24 Uhr">
                             @foreach(['Mo','Di','Mi','Do','Fr','Sa','So'] as $weekday)<div class="rt-pcal-weekday" aria-hidden="true">{{ $weekday }}</div>@endforeach
@@ -50,7 +64,7 @@
                         <x-operations.personal-calendar-grid :days="$calendarLayout['days']" :axis="$calendarLayout['axis']" :view="$viewMode" />
                     @endif
                 </div>
-                <aside class="rt-pcal-day-detail" aria-label="Termine am ausgewählten Tag">
+                <aside class="rt-pcal-day-detail" id="{{ $calendarScope }}-agenda" aria-label="Termine am ausgewählten Tag">
                     <x-operations.personal-calendar-agenda :days="collect([$calendarLayout['selected_day']])->filter()" id-prefix="personal-selected" />
                 </aside>
             </div>

@@ -2,7 +2,36 @@
     @if($personal) id="personal-time-capture-conflicts" tabindex="-1" x-data="{ requested: false }"
         x-on:personal-time-conflicts-opened.window="requested = true; if (!$event.detail?.eventKey || !(await $wire.openPersonalEvent($event.detail.eventKey))) $nextTick(() => $el.focus())"
     @endif>
-    @if($records->total())
+    @if($withTimeCases)
+        <div class="rt-personnel-section-heading">
+            <div><h3>Offene Klärfälle</h3><p>Erfassungskonflikte stehen zuerst. Öffnen Sie den Beleg für den nächsten Prüfschritt.</p></div>
+            <label>Ursache <x-ui.forms.select wire:model.live="cause">
+                <option value="all">Alle Ursachen</option><option value="conflict">Erfassungskonflikt</option>
+                <option value="plan">Planabweichung</option><option value="changed">Erneut eingereicht</option>
+            </x-ui.forms.select></label>
+        </div>
+        <ul class="divide-y divide-rt-border dark:divide-rt-dark-border">
+            @forelse($cases as $case)
+                <li class="flex flex-wrap items-center justify-between gap-3 py-3" wire:key="case-{{ $case['conflict'] ? 'capture' : 'entry' }}-{{ $case['id'] }}">
+                    <div><strong>{{ $case['reason'] }}</strong><p class="ops-muted">{{ $case['name'] }} · {{ $case['at']->format('d.m.Y H:i') }}</p></div>
+                    @if($case['conflict'])
+                        <x-ui.buttons.button-basic wire:click="open({{ $case['id'] }})">{{ $case['action'] }}</x-ui.buttons.button-basic>
+                    @else
+                        <a class="font-semibold underline" href="{{ route('operations.page', ['page'=>'time-review', 'view'=>'times', 'record_type'=>'work-time', 'record'=>$case['id']]) }}">{{ $case['action'] }}</a>
+                    @endif
+                </li>
+            @empty
+                <li class="py-3">Für diese Auswahl gibt es keine offenen Klärfälle.</li>
+            @endforelse
+        </ul>
+        @if($cases->hasPages())
+            <nav class="ops-actions" aria-label="Klärfallseiten">
+                <x-ui.buttons.button-basic :disabled="$cases->onFirstPage()" wire:click="previousPage('timeCasePage')">Zurück</x-ui.buttons.button-basic>
+                <span>Seite {{ $cases->currentPage() }}</span>
+                <x-ui.buttons.button-basic :disabled="!$cases->hasMorePages()" wire:click="nextPage('timeCasePage')">Weiter</x-ui.buttons.button-basic>
+            </nav>
+        @endif
+    @elseif($records->total())
         <header class="rt-personnel-section-heading">
             <div><h3>Erfassungen zur Prüfung</h3><p>{{ $personal ? 'Die zuständige Zeitprüfung klärt diese Erfassungen. Öffne einen Eintrag für die Details.' : 'Ereigniszeit, Eingang und Grund des Konflikts vergleichen.' }}</p></div>
             <span class="rt-personnel-count">{{ $records->total() }}</span>

@@ -1,108 +1,82 @@
 import test from 'node:test';
 import { callQualityControls } from '../../resources/js/call-media-quality.js';
 import assert from 'node:assert/strict';
-import { callCameraPreview, nativeCameraBlur, supportsNativeCameraBlur } from '../../resources/js/call-camera-preview.js';
+import { callCameraTracks, nativeCameraBlur, supportsNativeCameraBlur } from '../../resources/js/call-camera-tracks.js';
 
 function camera() {
     const output = Object.assign(new EventTarget(), { enabled: true });
-    return {
+    const local = {
         mediaStreamTrack: output,
         stopped: false,
-        stop() { this.stopped = true; },
+        stop() { output.stop(); },
         detach() {},
     };
+    output.stop = () => { output.enabled = false; local.stopped = true; };
+    return local;
 }
 
 function setup(capture, platform) {
     const config = { labels: { effectFailed: 'Effect paused' } };
-    return Object.assign(callCameraPreview(config, value => value, capture, platform), {
-        $refs: {}, startWithVideo: false, canPublish: true, isActiveRoom: () => true, toast() {},
+    return Object.assign(callCameraTracks(config, value => value, capture, platform), {
+        cameraOn: false, canPublish: true, canControlMedia: true, isActiveRoom: () => true, toast() {},
         deviceErrorLabel() { return 'Camera denied'; },
     });
 }
 
-test('camera denial requires an explicit switch to audio only', async () => {
-    const state = setup(async () => { throw new Error('denied'); });
-    state.startWithVideo = true;
-    await state.openCameraPreview();
-    assert.equal(state.cameraPreviewMessage, 'Camera denied');
-    assert.equal(await state.commitCameraPreview(), false);
-    state.cameraMode = 'off';
-    await state.refreshCameraPreview();
-    assert.equal(await state.commitCameraPreview(), true);
-    assert.equal(state.startWithVideo, false);
-    assert.equal(state.cameraNeedsSetup, true);
+test('a camera that is off stays off when blur is requested', async () => {
+    const state = setup(() => assert.fail('Unexpected camera access'));
+    await state.setCameraBlur(true);
+    assert.equal(state.cameraBlurRequested, false);
+    assert.equal(state.cameraOn, false);
 });
 
-test('closing a camera prompt stops a later-granted capture', async () => {
-    let grant, requested;
+test('a capture granted after leaving the room is stopped before publication', async () => {
+    let grant;
     const pending = new Promise(resolve => { grant = resolve; });
-    const started = new Promise(resolve => { requested = resolve; });
-    const state = setup(() => { requested(); return pending; });
-    state.startWithVideo = true;
-    const operation = state.openCameraPreview();
-    await started;
-    state.closeCameraPreview();
+    const room = { localParticipant: { publishTrack: () => assert.fail('Unexpected publication') } };
+    const state = setup(() => pending);
+    state.cameraBlurRequested = true;
+    const operation = state.publishBlurredCamera(room, 1);
+    state.disposeCameraTracks();
     const acquired = camera();
     grant(acquired);
-    await operation;
+    await assert.rejects(operation, { name: 'AbortError' });
     assert.equal(acquired.stopped, true);
-    assert.equal(state.cameraPreviewReady, false);
 });
 
-test('preview publishes only native blurred output and pauses when the camera loses blur', async () => {
+test('blur can be changed during a call and losing blur turns off the camera immediately', async () => {
+    const { state, captures, platform } = await activeCamera('original');
+    try {
+        assert.equal(state.cameraBlurAvailable(), true);
+        await state.setCameraBlur(true);
+        assert.equal(captures[0].local.stopped, true);
+        assert.equal(captures.length, 2);
+        const output = state.room.localParticipant.getTrackPublication().track.mediaStreamTrack;
+        assert.ok(output instanceof platform.MediaStreamTrackGenerator);
+        assert.equal(state.cameraOn, true);
+        const raw = captures[1].local.mediaStreamTrack;
+        raw.getSettings = () => ({ backgroundBlur: false });
+        raw.dispatchEvent(new Event('configurationchange'));
+        assert.equal(output.enabled, false);
+        assert.equal(captures[1].local.stopped, true);
+        assert.equal(state.cameraOn, false);
+        assert.equal(state.cameraBlurRequested, true);
+        await state.setCameraBlur(false);
+        assert.equal(state.cameraBlurRequested, false);
+        assert.equal(captures.length, 2);
+    } finally {
+        state.disposeCameraTracks();
+    }
+});
+
+test('an unsupported native blur never publishes the original image', async () => {
     const input = camera();
-    let enabled = false;
-    Object.assign(input.mediaStreamTrack, {
-        getCapabilities: () => ({ backgroundBlur: [false, true] }),
-        getConstraints: () => ({}),
-        getSettings: () => ({ backgroundBlur: enabled }),
-        async applyConstraints(options) { enabled = options.backgroundBlur.exact; },
-    });
-    const platform = {
-        MediaStreamTrackProcessor: class {
-            readable = new ReadableStream({ start(controller) {
-                for (let i = 0; i < 3; i++) controller.enqueue({ close() {} });
-            } });
-        },
-        MediaStreamTrackGenerator: class extends EventTarget {
-            writable = new WritableStream();
-            stop() {}
-        },
-    };
-    const state = setup(async () => input, platform);
-    await state.openCameraPreview();
-    state.cameraMode = 'blur';
-    await state.refreshCameraPreview();
-    assert.equal(state.cameraNativeBlurAvailable, true);
-    assert.equal(state.cameraPreviewReady, true);
-    assert.equal(await state.commitCameraPreview(), true);
-    const sent = [];
-    const room = { localParticipant: { async publishTrack(track) { sent.push(track); return { track }; } } };
-    state.room = room;
-    await state.publishCameraSelection(room, 1);
-    assert.equal(sent.length, 1);
-    assert.ok(sent[0] instanceof platform.MediaStreamTrackGenerator);
-    enabled = false;
-    input.mediaStreamTrack.dispatchEvent(new Event('configurationchange'));
-    assert.equal(sent[0].enabled, false);
+    const state = setup(async () => input, {});
+    const room = { localParticipant: { publishTrack: () => assert.fail('Unexpected publication') } };
+    state.cameraBlurRequested = true;
+    await assert.rejects(state.publishBlurredCamera(room, 1), /unavailable/);
     assert.equal(input.stopped, true);
-    assert.equal(state.cameraPreviewMessage, 'Effect paused');
-    assert.equal(state.cameraNeedsSetup, true);
-    await assert.rejects(state.publishCameraSelection(room, 1), { name: 'AbortError' });
-    state.disposeCameraPreview();
-});
-
-test('unsupported native blur stops capture and requires a new camera selection', async () => {
-    const raw = camera();
-    const state = setup(async () => raw, {});
-    await state.openCameraPreview();
-    state.cameraMode = 'blur';
-    await state.refreshCameraPreview();
-    assert.equal(state.cameraNativeBlurAvailable, false);
-    assert.equal(state.cameraPreviewReady, false);
-    assert.equal(raw.stopped, true);
-    assert.equal(await state.commitCameraPreview(), false);
+    assert.equal(state.cameraBlurRequested, true);
 });
 
 test('native blur requires a real device capability, exact constraint and verified settings', async () => {
@@ -193,7 +167,7 @@ async function activeCamera(mode) {
             assert.equal(publication, undefined, 'The existing camera must be replaced in place');
             publication = { isMuted: false, track: {
                 mediaStreamTrack: output,
-                stop() { this.mediaStreamTrack.enabled = false; },
+                stop() { this.mediaStreamTrack.stop(); this.mediaStreamTrack.enabled = false; },
                 async replaceTrack(candidate) {
                     swaps.push(candidate);
                     this.mediaStreamTrack = candidate;
@@ -204,16 +178,19 @@ async function activeCamera(mode) {
         },
     } };
     const state = Object.assign(setup(capture, platform), callQualityControls(value => value, {}), {
-        connectionGeneration: 1, canControlMedia: true, syncLocalMediaState() {},
+        room, connectionGeneration: 1, connected: true,
+        syncLocalMediaState() { this.cameraOn = Boolean(publication && !publication.isMuted); },
+        async enableTrack(kind) {
+            assert.equal(kind, 'camera');
+            if (this.cameraBlurRequested) return this.publishBlurredCamera(room, this.connectionGeneration);
+            const local = await capture({});
+            return room.localParticipant.publishTrack(local.mediaStreamTrack);
+        },
         isActiveRoom(candidate, generation) { return candidate === this.room && generation === this.connectionGeneration; },
     });
-    await state.openCameraPreview();
-    state.cameraMode = mode;
-    await state.refreshCameraPreview();
-    assert.equal(await state.commitCameraPreview(), true);
-    state.room = room;
-    await state.publishCameraSelection(room, 1);
-    Object.assign(state, { cameraOn: true, connected: true });
+    state.cameraBlurRequested = mode === 'blur';
+    await state.enableTrack('camera');
+    state.syncLocalMediaState();
     return {
         state, publication, captures, swaps, platform,
         delayCapture(promise) { captureGate = promise; },
@@ -245,7 +222,7 @@ for (const mode of ['original', 'blur']) {
             assert.equal(captures[2].options.resolution.height, 720);
             assert.equal(swaps.length, 2);
         } finally {
-            state.disposeCameraPreview();
+            state.disposeCameraTracks();
         }
     });
 }
@@ -262,7 +239,7 @@ test('failed blur verification preserves the current protected sender', async ()
         assert.equal(captures[1].local.stopped, true);
         assert.equal(state.effectiveCameraProfile, 'auto');
     } finally {
-        state.disposeCameraPreview();
+        state.disposeCameraTracks();
     }
 });
 
@@ -273,7 +250,7 @@ test('a late profile capture after disconnect is discarded even if the room is r
     const pending = state.applyCameraProfile('saver');
     assert.equal(captures.length, 2);
     state.connectionGeneration++;
-    state.disposeCameraPreview();
+    state.disposeCameraTracks();
     resume();
     assert.equal(await pending, false);
     assert.equal(captures[1].local.stopped, true);
@@ -290,7 +267,7 @@ for (const stage of ['capture', 'swap']) {
         else delaySwap(gate);
         const pending = state.applyCameraProfile('saver');
         await new Promise(resolve => setImmediate(resolve));
-        await state.stopConfiguredCamera(state.room);
+        await state.disableCamera(state.room);
         assert.equal(state.cameraOn, false);
         assert.equal(state.room.localParticipant.getTrackPublication(), undefined);
         if (stage === 'swap') assert.equal(swaps[0].enabled, false);
@@ -312,7 +289,7 @@ test('revoking permission during sender replacement immediately stops both captu
     assert.equal(swaps.length, 1);
     state.canPublish = false;
     state.canControlMedia = false;
-    state.disposeCameraPreview();
+    state.disposeCameraTracks();
     assert.equal(captures[0].local.stopped, true);
     assert.equal(captures[1].local.stopped, true);
     assert.equal(swaps[0].enabled, false);
