@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\DeviceManagement\Desktop\DeviceClientReleaseService;
 use App\Services\DeviceManagement\Desktop\DeviceDesktopService;
 use App\Services\DeviceManagement\DeviceWorkplaceService;
+use App\Services\DeviceManagement\WorkplaceProfileCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,8 @@ class DeviceClientUpdateReleaseTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
+    private User $employee;
 
     private Device $device;
 
@@ -39,17 +42,11 @@ class DeviceClientUpdateReleaseTest extends TestCase
         }
         Storage::fake('private');
         $this->admin = User::factory()->create(['id' => 1, 'role' => 'admin', 'status' => true]);
-        $employee = User::factory()->create(['role' => 'staff', 'status' => true]);
+        $this->employee = User::factory()->create(['role' => 'staff', 'status' => true]);
         $this->device = Device::query()->create(['display_name' => 'Update-Pilot', 'platform' => 'windows', 'ownership' => 'corporate',
             'lifecycle_status' => 'assigned', 'management_status' => 'unmanaged']);
-        DeviceAssignment::query()->create(['device_id' => $this->device->id, 'user_id' => $employee->id, 'assigned_by' => $this->admin->id,
-            'assigned_at' => now(), 'status' => 'active']);
-        $devices = app(DeviceDesktopService::class);
-        $issued = $devices->issue($this->device, $this->admin, true);
-        $this->clientToken = $devices->enroll([
-            'enrollment_token' => $issued['enrollment_token'], 'client_instance_id' => (string) Str::uuid(),
-            'client_version' => '0.2.1', 'platform' => 'windows',
-        ])['access_token'];
+        $this->assign($this->device);
+        $this->clientToken = $this->pair($this->device);
         $this->uploadToken = bin2hex(random_bytes(32));
         config(['device_client_releases.upload_token_hash' => hash('sha256', $this->uploadToken)]);
         $this->payload = 'MZ'.str_repeat('synthetic NSIS fixture ', 3200);
@@ -82,11 +79,15 @@ class DeviceClientUpdateReleaseTest extends TestCase
         $this->withToken($this->clientToken)->get($download)->assertOk()->assertStreamedContent($this->payload);
         $this->withToken($this->clientToken)->get('/api/device-client/v1/updates/download/0.2.2/'.str_repeat('0', 64))->assertNotFound();
 
-        $this->device->update(['ownership' => 'byod']);
-        $this->mock(DeviceWorkplaceService::class)->shouldReceive('permitted')->andReturn(true);
-        $this->check('0.2.1')->assertNoContent();
-        $this->withToken($this->clientToken)->get($download)->assertNotFound();
-        $this->device->update(['ownership' => 'corporate']);
+        $private = Device::query()->create(['display_name' => 'Privater Update-Pilot', 'platform' => 'windows', 'ownership' => 'byod',
+            'lifecycle_status' => 'assigned', 'management_status' => 'unmanaged']);
+        $this->assign($private);
+        $workplaces = app(DeviceWorkplaceService::class);
+        $profile = $workplaces->configure($private, 'byod_managed', $this->admin);
+        $workplaces->accept($private, $this->employee, $profile->revision, WorkplaceProfileCatalog::hash('byod_managed'), true);
+        $privateToken = $this->pair($private);
+        $this->withToken($privateToken)->getJson('/api/device-client/v1/updates/windows/x86_64/0.2.1')->assertNoContent();
+        $this->withToken($privateToken)->get($download)->assertNotFound();
         $releases->setAutomaticUpdates($sha256, false, $this->admin);
         $this->check('0.2.1')->assertNoContent();
         $this->actingAs($this->admin)->get('/railtime-app/download')->assertOk()->assertStreamedContent($this->payload);
@@ -128,5 +129,22 @@ class DeviceClientUpdateReleaseTest extends TestCase
     private function check(string $version)
     {
         return $this->withToken($this->clientToken)->getJson('/api/device-client/v1/updates/windows/x86_64/'.$version);
+    }
+
+    private function assign(Device $device): void
+    {
+        DeviceAssignment::query()->create(['device_id' => $device->id, 'user_id' => $this->employee->id, 'assigned_by' => $this->admin->id,
+            'assigned_at' => now(), 'status' => 'active']);
+    }
+
+    private function pair(Device $device): string
+    {
+        $clients = app(DeviceDesktopService::class);
+        $issued = $clients->issue($device, $this->admin, true);
+
+        return $clients->enroll([
+            'enrollment_token' => $issued['enrollment_token'], 'client_instance_id' => (string) Str::uuid(),
+            'client_version' => '0.2.1', 'platform' => 'windows',
+        ])['access_token'];
     }
 }
