@@ -13,10 +13,11 @@ class OutlookDesktopPairing extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['nonce_hash', 'key_hash'];
+    protected $hidden = ['nonce_hash', 'key_hash', 'setup_challenge'];
 
     protected $casts = ['expires_at' => 'datetime', 'confirmed_at' => 'datetime', 'paired_at' => 'datetime',
-        'last_used_at' => 'datetime', 'revoked_at' => 'datetime'];
+        'last_used_at' => 'datetime', 'revoked_at' => 'datetime', 'setup_downloaded_at' => 'datetime',
+        'setup_grant_expires_at' => 'datetime'];
 
     public function user(): BelongsTo
     {

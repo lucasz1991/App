@@ -351,6 +351,7 @@ function validateConfig(payload) {
                 ? requiredHttpsUrl(payload.endpoints.accountTemplateChoices, 'CONFIG_ACCOUNT_CHOICES_URL_INVALID') : null,
             desktopClient: optionalHttpsUrl(payload.endpoints?.desktopClient, 'CONFIG_DESKTOP_CLIENT_URL_INVALID'),
             desktopClientPairings: optionalHttpsUrl(payload.endpoints?.desktopClientPairings, 'CONFIG_DESKTOP_CLIENT_PAIRINGS_URL_INVALID'),
+            desktopClientSetup: optionalHttpsUrl(payload.endpoints?.desktopClientSetup, 'CONFIG_DESKTOP_CLIENT_SETUP_URL_INVALID'),
         }),
         urls: Object.freeze({ profileSettings: payload.urls?.profileSettings
             ? requiredHttpsUrl(payload.urls.profileSettings, 'CONFIG_PROFILE_SETTINGS_URL_INVALID') : null,
@@ -2371,7 +2372,8 @@ function isWindowsDesktopHost() {
 function startDesktopClient() {
     try {
         desktopClientArea = startDesktopClientArea(document, {
-            endpoints: { state: currentConfig?.endpoints.desktopClient, pairings: currentConfig?.endpoints.desktopClientPairings },
+            endpoints: { state: currentConfig?.endpoints.desktopClient, pairings: currentConfig?.endpoints.desktopClientPairings,
+                setup: currentConfig?.endpoints.desktopClientSetup },
             installUrl: currentConfig?.urls.desktopClientInstall,
             openBrowserWindow: url => {
                 const ui = globalThis.Office?.context?.ui;

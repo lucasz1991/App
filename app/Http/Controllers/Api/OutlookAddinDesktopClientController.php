@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmployeeIdentityAccount;
 use App\Models\User;
 use App\Services\DeviceManagement\Desktop\OutlookDesktopPairingService;
+use App\Services\DeviceManagement\Desktop\OutlookDesktopSetupService;
 use App\Support\OutlookAddin\EntraAccessTokenValidator;
 use App\Support\OutlookAddin\OutlookAddinException;
 use App\Support\OutlookAddin\OutlookAddinIdentityResolver;
@@ -26,6 +28,7 @@ final class OutlookAddinDesktopClientController extends Controller
         private readonly EntraAccessTokenValidator $validator,
         private readonly OutlookAddinIdentityResolver $resolver,
         private readonly OutlookDesktopPairingService $pairings,
+        private readonly OutlookDesktopSetupService $setup,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -34,7 +37,8 @@ final class OutlookAddinDesktopClientController extends Controller
             $this->assertEmpty($request);
             $key = $request->header('X-RailTime-Desktop-Pairing');
 
-            return ['desktopClient' => $this->pairings->status($user, is_string($key) ? trim($key) : null)];
+            return ['desktopClient' => $this->pairings->status($user, is_string($key) ? trim($key) : null)
+                + ['setupAvailable' => $this->setup->available($user)]];
         });
     }
 
@@ -58,6 +62,16 @@ final class OutlookAddinDesktopClientController extends Controller
         });
     }
 
+    public function startSetup(Request $request): JsonResponse
+    {
+        return $this->guarded($request, function (User $user, EmployeeIdentityAccount $identity) use ($request): array {
+            $this->assertEmpty($request);
+            abort_unless($request->isJson(), 422);
+
+            return ['pairing' => $this->setup->start($user, $identity)];
+        }, 201);
+    }
+
     private function guarded(Request $request, callable $action, int $status = 200): JsonResponse
     {
         try {
@@ -74,7 +88,7 @@ final class OutlookAddinDesktopClientController extends Controller
             }
             $resolved = $this->resolver->resolveOwnAccount($identity, (string) $request->header('X-RailTime-Outlook-Mailbox'));
 
-            return $this->respond($action($resolved['user']), $status);
+            return $this->respond($action($resolved['user'], $resolved['identityAccount']), $status);
         } catch (OutlookAddinException $error) {
             return $this->respond(['error' => $error->errorCode, 'message' => $error->getMessage()], $error->httpStatus);
         } catch (ModelNotFoundException) {

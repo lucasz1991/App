@@ -211,12 +211,14 @@ final class DeviceClientReleaseService
         return $this->downloadArtifact($release);
     }
 
-    public function downloadArtifact(array $release): StreamedResponse
+    public function downloadArtifact(array $release, bool $forOutlookSetup = false): StreamedResponse
     {
         $disk = Storage::disk($this->settings->artifactDisk());
         abort_unless($disk->exists($release['path']), 404);
 
-        return $disk->download($release['path'], 'RailTime-Setup-'.$release['version'].'.exe', [
+        $prefix = $forOutlookSetup ? 'RailTime-Outlook-Setup-' : 'RailTime-Setup-';
+
+        return $disk->download($release['path'], $prefix.$release['version'].'.exe', [
             'Content-Type' => 'application/vnd.microsoft.portable-executable',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);

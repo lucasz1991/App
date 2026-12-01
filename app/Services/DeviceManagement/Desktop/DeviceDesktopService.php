@@ -2,7 +2,9 @@
 
 namespace App\Services\DeviceManagement\Desktop;
 
+use App\Enums\AccountProvider;
 use App\Enums\DeviceLifecycleStatus;
+use App\Enums\DeviceManagementStatus;
 use App\Enums\DevicePlatform;
 use App\Models\Device;
 use App\Models\DeviceAssignment;
@@ -10,6 +12,7 @@ use App\Models\DeviceDesktopClient;
 use App\Models\DeviceDesktopEnrollment;
 use App\Models\DeviceDesktopJob;
 use App\Models\DeviceWorkplace;
+use App\Models\EmployeeIdentityAccount;
 use App\Models\User;
 use App\Services\DeviceManagement\DeviceManagementSettings;
 use App\Services\DeviceManagement\DeviceReadinessService;
@@ -125,6 +128,60 @@ final class DeviceDesktopService
         }, 3);
     }
 
+    /** Called inside the verified Outlook handoff transaction. */
+    public function connectOutlookApp(User $employee, int $identityId, #[\SensitiveParameter] array $metadata, #[\SensitiveParameter] string $token): array
+    {
+        $this->assertStorageReady();
+        $instance = strtolower($metadata['client_instance_id']);
+        abort_if(DeviceDesktopClient::query()->where('instance_id', $instance)->exists(), 409, 'Diese App ist bereits eingerichtet.');
+        $name = $metadata['device_name'] ?? null;
+        if ($name) {
+            $controller = Device::query()->whereRaw('LOWER(hostname) = ?', [strtolower($name)])
+                ->get()->contains(fn (Device $device): bool => $this->isController($device));
+            abort_if($controller, 403, 'Diese Verwaltungsstation kann nicht automatisch verbunden werden.');
+        }
+
+        $device = Device::query()->create([
+            'display_name' => $name ?: 'RailTime-App für Windows', 'platform' => DevicePlatform::Windows,
+            'ownership' => 'byod', 'lifecycle_status' => DeviceLifecycleStatus::InService,
+            'management_status' => DeviceManagementStatus::Unmanaged, 'created_by' => $employee->id,
+            'metadata' => ['outlook_app_identity_id' => $identityId],
+        ]);
+        $assignment = DeviceAssignment::query()->create([
+            'device_id' => $device->id, 'user_id' => $employee->id, 'status' => DeviceAssignment::STATUS_ACTIVE,
+            'assigned_by' => $employee->id, 'assigned_at' => now(),
+        ]);
+        $client = DeviceDesktopClient::query()->create([
+            'device_id' => $device->id, 'device_assignment_id' => $assignment->id, 'created_by' => $employee->id,
+            'status' => 'active', 'instance_id' => $instance, 'token_hash' => hash('sha256', $token),
+            'client_version' => $metadata['client_version'], 'reported_name' => $name, 'last_seen_at' => now(),
+            'policy' => array_fill_keys(self::POLICY_KEYS, false),
+        ]);
+        $this->audit($client, $employee, 'outlook-app-connected');
+
+        return [$client, $this->outlookAppCredentials($client, $device, $token)];
+    }
+
+    public function outlookAppCredentials(DeviceDesktopClient $client, Device $device, #[\SensitiveParameter] string $token): array
+    {
+        abort_unless($this->outlookAppOnly($device), 403);
+
+        return $this->response($client, $device) + ['access_token' => $token];
+    }
+
+    public function disconnectOutlookApp(DeviceDesktopClient $client, Device $device): bool
+    {
+        if (! $this->outlookAppOnly($device)) {
+            return false;
+        }
+        $client->forceFill(['status' => 'revoked', 'token_hash' => null, 'revoked_at' => now()])->save();
+        $client->assignment()->update(['status' => DeviceAssignment::STATUS_RETURNED, 'returned_at' => now()]);
+        $device->forceFill(['lifecycle_status' => DeviceLifecycleStatus::Retired])->save();
+        $this->audit($client, null, 'outlook-app-disconnected');
+
+        return true;
+    }
+
     public function sync(#[\SensitiveParameter] string $token, array $input): array
     {
         $data = Validator::make($input, [
@@ -154,6 +211,12 @@ final class DeviceDesktopService
         ])->validate();
 
         return $this->withAuthenticated($token, function (DeviceDesktopClient $client, Device $device) use ($data): array {
+            if ($this->outlookAppOnly($device)) {
+                $client->forceFill(['client_version' => $data['client_version'], 'last_seen_at' => now()])->save();
+
+                return $this->response($client, $device);
+            }
+            abort_unless(app(DeviceWorkplaceService::class)->permitted($device), 403, 'Aktuelle Eigentümerfreigabe fehlt.');
             $client->forceFill(['client_version' => $data['client_version'], 'last_seen_at' => now(),
                 'last_report' => $data['report'] ?? []])->save();
             $response = $this->response($client, $device);
@@ -239,7 +302,7 @@ final class DeviceDesktopService
             }
 
             return $response;
-        });
+        }, requireManagement: false, allowOutlookApp: true);
     }
 
     public function result(#[\SensitiveParameter] string $token, string $publicId, array $input): array
@@ -365,6 +428,12 @@ final class DeviceDesktopService
 
     private function response(DeviceDesktopClient $client, Device $device): array
     {
+        if ($this->outlookAppOnly($device)) {
+            return ['client_id' => $client->public_id, 'device_id' => $device->public_id,
+                'device_name' => $device->display_name ?: 'RailTime-App für Windows',
+                'sync_interval_seconds' => 60, 'setup_ready' => true, 'jobs' => [], 'features' => [],
+                'policy' => array_fill_keys(self::POLICY_KEYS, false) + ['revision' => $client->policy_revision, 'kiosk_url' => 'https://app.rail-time.de']];
+        }
         $policy = $this->defaults();
         foreach (self::POLICY_KEYS as $key) {
             $policy[$key] = ($client->policy[$key] ?? false) === true;
@@ -393,7 +462,25 @@ final class DeviceDesktopService
         return $this->response($client, $device)['policy'];
     }
 
-    public function withAuthenticated(#[\SensitiveParameter] string $token, callable $action, bool $requireManagement = true): mixed
+    private function outlookAppOnly(Device $device): bool
+    {
+        return isset(($device->metadata ?? [])['outlook_app_identity_id']);
+    }
+
+    private function isController(Device $device): bool
+    {
+        $metadata = $device->metadata ?? [];
+
+        return ($metadata['controller_only'] ?? false) === true || ($metadata['desktop_controller_only'] ?? false) === true
+            || ($metadata['management_role'] ?? '') === 'controller';
+    }
+
+    public function withAuthenticated(
+        #[\SensitiveParameter] string $token,
+        callable $action,
+        bool $requireManagement = true,
+        bool $allowOutlookApp = false,
+    ): mixed
     {
         $this->assertStorageReady();
         abort_unless(preg_match('/\Artdc_[A-Za-z0-9_-]{43}\z/', $token), 401);
@@ -401,8 +488,9 @@ final class DeviceDesktopService
         $client = DeviceDesktopClient::query()->where('token_hash', $hash)->first();
         abort_unless($client !== null, 401);
 
-        return $this->withClient($client, function (DeviceDesktopClient $locked, Device $device) use ($hash, $action): mixed {
+        return $this->withClient($client, function (DeviceDesktopClient $locked, Device $device) use ($hash, $action, $allowOutlookApp): mixed {
             abort_unless(is_string($locked->token_hash) && hash_equals($locked->token_hash, $hash), 401);
+            abort_if(! $allowOutlookApp && $this->outlookAppOnly($device), 403);
 
             return $action($locked, $device);
         }, requireManagement: $requireManagement);
@@ -429,14 +517,18 @@ final class DeviceDesktopService
         abort_unless(in_array($device->ownership, ['corporate', 'byod'], true)
             && ! in_array($device->lifecycle_status, [DeviceLifecycleStatus::Lost, DeviceLifecycleStatus::Retired], true), 403, 'Kein verfügbares Firmengerät.');
         $metadata = $device->metadata ?? [];
-        abort_if(($metadata['controller_only'] ?? false) === true || ($metadata['desktop_controller_only'] ?? false) === true
-            || ($metadata['management_role'] ?? '') === 'controller', 403, 'Verwaltungsstationen erhalten keinen Endgeräteclient.');
+        abort_if($this->isController($device), 403, 'Verwaltungsstationen erhalten keinen Endgeräteclient.');
         $assignments = DeviceAssignment::query()->where('device_id', $deviceId)->active()->lockForUpdate()->get();
         abort_unless($assignments->count() === 1, 403, 'Eindeutige aktive Mitarbeiterzuweisung erforderlich.');
         $assignment = $assignments->first();
         $employee = User::query()->whereKey($assignment->user_id)->lockForUpdate()->first();
         abort_unless($employee?->isActive() && $employee->email_verified_at !== null
             && in_array($employee->role, ['staff', 'admin'], true) && ! $employee->isSuperAdmin(), 403, 'Aktiver verifizierter Mitarbeiter erforderlich.');
+        if ($this->outlookAppOnly($device)) {
+            abort_unless(! $requireManagement && EmployeeIdentityAccount::query()
+                ->whereKey($metadata['outlook_app_identity_id'])->where('user_id', $employee->id)
+                ->forProvider(AccountProvider::Microsoft365)->active()->exists(), 403, 'Die Outlook-Verbindung ist nicht mehr aktiv.');
+        }
         abort_unless(! $requireManagement || app(DeviceWorkplaceService::class)->permitted($device), 403, 'Aktuelle Eigentümerfreigabe fehlt.');
 
         return [$device, $assignment];

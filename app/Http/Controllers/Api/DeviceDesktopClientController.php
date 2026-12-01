@@ -8,6 +8,7 @@ use App\Models\SupportCase;
 use App\Services\DeviceManagement\Desktop\DeviceDesktopService;
 use App\Services\DeviceManagement\Desktop\DeviceFileSyncService;
 use App\Services\DeviceManagement\Desktop\OutlookDesktopPairingService;
+use App\Services\DeviceManagement\Desktop\OutlookDesktopSetupService;
 use App\Services\DeviceManagement\Desktop\RemoteSupportService;
 use App\Services\DeviceManagement\DeviceWorkplaceService;
 use App\Services\Support\SupportCaseService;
@@ -91,12 +92,14 @@ final class DeviceDesktopClientController extends Controller
                 return $receipt;
             }
 
-            return $clients->withAuthenticated($token, function ($client, $device) use ($hash, $receipt): array {
-                app(DeviceWorkplaceService::class)->revoke($device, $client->assignment->user);
+            return $clients->withAuthenticated($token, function ($client, $device) use ($clients, $hash, $receipt): array {
+                if (! $clients->disconnectOutlookApp($client, $device)) {
+                    app(DeviceWorkplaceService::class)->revoke($device, $client->assignment->user);
+                }
                 DB::table('device_withdrawal_receipts')->updateOrInsert(['token_hash' => $hash], ['expires_at' => now()->addDays(7)]);
 
                 return $receipt;
-            }, requireManagement: false);
+            }, requireManagement: false, allowOutlookApp: true);
         });
     }
 
@@ -158,6 +161,13 @@ final class DeviceDesktopClientController extends Controller
         return $this->respond(fn () => $clients->enroll($this->input($request, [
             'enrollment_token', 'client_instance_id', 'client_version', 'platform', 'device_name',
         ])));
+    }
+
+    public function outlookSetup(Request $request, OutlookDesktopSetupService $setup): JsonResponse
+    {
+        return $this->respond(fn () => $setup->redeem($this->input($request, [
+            'grant', 'verifier', 'client_instance_id', 'client_version', 'device_name',
+        ]), $request->bearerToken()));
     }
 
     public function sync(Request $request, DeviceDesktopService $clients): JsonResponse

@@ -24,7 +24,7 @@ final class OutlookAddinIdentityResolver
             throw new OutlookAddinException('Die Microsoft-Anmeldung gehört nicht zum geöffneten Outlook-Postfach.', 403, 'outlook_addin_mailbox_mismatch');
         }
 
-        return ['user' => $user, 'binding' => ['schema' => 1, 'mailboxAddress' => $mailboxAddress,
+        return ['user' => $user, 'identityAccount' => $account, 'binding' => ['schema' => 1, 'mailboxAddress' => $mailboxAddress,
             'senderAddress' => $mailboxAddress, 'allowedSenderAddresses' => $trusted]];
     }
 
