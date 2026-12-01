@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "revision": "b46403ac8e1b1036ac5eb0fdfd7898f395406fff32d0f91d53fbe9242fc406bd",
+  "revision": "8722bddcf51b453dea363ca97e1459f42496153010c04b1354d8dc6e7d2bddce",
   "sourceContract": 1,
   "sourceTemplate": "0201650e3985cf95b7ef84d112fede5d8338017f6d725a764906da1a99e1c5dc",
   "bundles": {
     "runtime": "4ac76e7532fe7b375a1002e1147dd16ca2b2e83f1f6c3ecac4faa5da6252858f",
-    "taskpane": "fd9cf68719503b191a3bacbfbea05a602da69f8804b1e190f1f17d8c9d6e1037"
+    "taskpane": "74fef09a3a2c7f7d82a191e0e9e3b930edf4e486ad2f449d103463eeec767cc0"
   }
 }
