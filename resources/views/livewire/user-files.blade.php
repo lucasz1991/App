@@ -1,11 +1,13 @@
-<div class="relative" wire:loading.class="cursor-wait"
-    x-data="{ explorerSelection: null }" x-on:rt-explorer-select.stop="explorerSelection = $event.detail.id">
-    <x-ui.page
-        :embedded="$embedded"
-        :title="__('app.download_center')"
-        :eyebrow="__('app.downloads')"
-        :description="__('app.downloads_intro')"
-    >
+<x-ui.page
+    :embedded="$embedded"
+    :title="__('app.download_center')"
+    :eyebrow="__('app.downloads')"
+    :description="__('app.downloads_intro')"
+    class="relative"
+    wire:loading.class="cursor-wait"
+    x-data="{ explorerSelection: null }"
+    x-on:rt-explorer-select.stop="explorerSelection = $event.detail.id"
+>
         <x-ui.filepool.explorer-toolbar
             :layout="$layout"
             :file-type="$fileType"
@@ -160,5 +162,4 @@
                 />
             @endforeach
         @endif
-    </x-ui.page>
-</div>
+</x-ui.page>

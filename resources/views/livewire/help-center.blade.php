@@ -49,52 +49,6 @@
                     @endif
                 </p>
             </div>
-
-            <aside
-                class="rt-help-install-control"
-                x-data="railtimePwaInstall(@js([
-                    'targets' => [
-                        'ios' => '#help-install-ios',
-                        'android' => '#help-install-android',
-                        'desktop' => '#help-install-desktop',
-                        'fallback' => '#help-install-guides',
-                    ],
-                    'messages' => [
-                        'installed' => __('app.help_installed'),
-                        'ready' => __('app.help_install_ready'),
-                        'manual' => __('app.push_install_manually_description'),
-                        'accepted' => __('app.push_install_accepted'),
-                        'failed' => __('app.push_install_failed'),
-                    ],
-                ]))"
-                data-help-install-control
-                data-support-hero-card
-            >
-                <div>
-                    <div class="rt-help-install-control__icon" aria-hidden="true">
-                        <i class="far fa-mobile-alt"></i>
-                        <span></span>
-                    </div>
-                    <p class="rt-help-install-control__label">{{ __('support.help_install_control_label') }}</p>
-                    <h3>{{ __('app.help_install_title') }}</h3>
-                    <p>{{ __('support.help_install_control_description') }}</p>
-                </div>
-
-                <div class="rt-help-install-control__action">
-                    <p x-text="statusText()"></p>
-                    <button
-                        type="button"
-                        x-on:click="installApp()"
-                        x-bind:disabled="disabled"
-                        data-help-install-action
-                    >
-                        <i class="far" x-bind:class="mode === 'installed' ? 'fa-check' : (busy ? 'fa-circle-notch fa-spin' : 'fa-arrow-to-bottom')" aria-hidden="true"></i>
-                        <span x-text="mode === 'installed' ? @js(__('app.help_installed')) : @js(__('app.push_install_app'))"></span>
-                    </button>
-                    <p class="rt-help-install-control__notice" x-show.important="notice" x-text="notice" aria-live="polite"></p>
-                    <p class="rt-help-install-control__error" x-show.important="error" x-text="error" aria-live="assertive"></p>
-                </div>
-            </aside>
         </section>
 
         <nav class="rt-help-quicknav" aria-label="{{ __('support.help_route_label') }}" data-support-quicknav>
@@ -106,11 +60,11 @@
                 </span>
                 <i class="far fa-arrow-down" aria-hidden="true"></i>
             </a>
-            <a href="#help-install-guides">
+            <a href="#help-notifications">
                 <span class="rt-help-quicknav__number">02</span>
                 <span>
-                    <strong>{{ __('support.help_quick_install') }}</strong>
-                    <small>{{ __('support.help_quick_install_description') }}</small>
+                    <strong>{{ __('support.help_quick_notifications') }}</strong>
+                    <small>{{ __('support.help_quick_notifications_description') }}</small>
                 </span>
                 <i class="far fa-arrow-down" aria-hidden="true"></i>
             </a>
@@ -228,82 +182,22 @@
             </aside>
         </div>
 
-        <section class="rt-help-install" aria-labelledby="install-app-heading" data-support-reveal>
-            <header class="rt-help-install__header">
-                <div>
-                    <p class="rt-support-kicker rt-support-kicker--inverse">
-                        <span class="rt-support-kicker__mark" aria-hidden="true"></span>
-                        {{ __('app.help_install_eyebrow') }}
-                    </p>
-                    <h2 id="install-app-heading">{{ __('app.help_install_title') }}</h2>
-                    <p>{{ __('app.help_install_description') }}</p>
-                </div>
-                <span class="rt-help-install__device" aria-hidden="true">
-                    <i class="far fa-mobile-android-alt"></i>
-                    <i class="far fa-laptop"></i>
+        <details id="help-notifications" class="rt-help-notifications" data-support-reveal>
+            <summary>
+                <span class="rt-help-notifications__icon"><i class="far fa-bell" aria-hidden="true"></i></span>
+                <span>
+                    <strong>{{ __('support.help_notifications_title') }}</strong>
+                    <small>{{ __('support.help_notifications_description') }}</small>
                 </span>
-            </header>
-
-            <details class="rt-help-notifications">
-                <summary>
-                    <span class="rt-help-notifications__icon"><i class="far fa-bell" aria-hidden="true"></i></span>
-                    <span>
-                        <strong>{{ __('support.help_notifications_title') }}</strong>
-                        <small>{{ __('support.help_notifications_description') }}</small>
-                    </span>
-                    <span class="rt-help-notifications__action">
-                        {{ __('support.help_notifications_open') }}
-                        <i class="far fa-chevron-down" aria-hidden="true"></i>
-                    </span>
-                </summary>
-                <div class="rt-help-notifications__body">
-                    <livewire:settings.push-settings :show-test="true" />
-                </div>
-            </details>
-
-            <div class="rt-help-install__label">{{ __('support.help_install_devices_label') }}</div>
-            <div id="help-install-guides" class="rt-help-device-grid">
-                <article id="help-install-ios" class="rt-help-device-card">
-                    <header><span><i class="fab fa-apple" aria-hidden="true"></i></span><div><small>iOS · iPadOS</small><h3>{{ __('app.help_install_ios_title') }}</h3></div></header>
-                    <ol>
-                        @foreach ([__('app.help_install_ios_step_1'), __('app.help_install_ios_step_2'), __('app.help_install_ios_step_3'), __('app.help_install_ios_step_4')] as $step)
-                            <li><span>{{ $loop->iteration }}</span><p>{{ $step }}</p></li>
-                        @endforeach
-                    </ol>
-                </article>
-
-                <article id="help-install-android" class="rt-help-device-card">
-                    <header><span><i class="fab fa-android" aria-hidden="true"></i></span><div><small>Android · Chrome</small><h3>{{ __('app.help_install_android_title') }}</h3></div></header>
-                    <ol>
-                        @foreach ([__('app.help_install_android_step_1'), __('app.help_install_android_step_2'), __('app.help_install_android_step_3'), __('app.help_install_android_step_4')] as $step)
-                            <li><span>{{ $loop->iteration }}</span><p>{{ $step }}</p></li>
-                        @endforeach
-                    </ol>
-                </article>
-
-                <article id="help-install-desktop" class="rt-help-device-card rt-help-device-card--desktop">
-                    <header><span><i class="far fa-desktop" aria-hidden="true"></i></span><div><small>Windows · macOS</small><h3>{{ __('app.help_install_desktop_title') }}</h3></div></header>
-                    <div class="rt-help-desktop-steps">
-                        <div>
-                            <h4><i class="fab fa-windows" aria-hidden="true"></i>{{ __('app.help_install_windows_subtitle') }}</h4>
-                            <ol>
-                                @foreach ([__('app.help_install_windows_step_1'), __('app.help_install_windows_step_2'), __('app.help_install_windows_step_3')] as $step)
-                                    <li><span>{{ $loop->iteration }}</span><p>{{ $step }}</p></li>
-                                @endforeach
-                            </ol>
-                        </div>
-                        <div>
-                            <h4><i class="fab fa-apple" aria-hidden="true"></i>{{ __('app.help_install_mac_subtitle') }}</h4>
-                            <ol>
-                                @foreach ([__('app.help_install_mac_step_1'), __('app.help_install_mac_step_2'), __('app.help_install_mac_step_3')] as $step)
-                                    <li><span>{{ $loop->iteration }}</span><p>{{ $step }}</p></li>
-                                @endforeach
-                            </ol>
-                        </div>
-                    </div>
-                </article>
+                <span class="rt-help-notifications__action">
+                    {{ __('support.help_notifications_open') }}
+                    <i class="far fa-chevron-down" aria-hidden="true"></i>
+                </span>
+            </summary>
+            <div class="rt-help-notifications__body">
+                <livewire:settings.push-settings :show-test="true" />
             </div>
-        </section>
+        </details>
 
         <section id="help-faq" class="rt-help-faq" aria-labelledby="help-faq-heading" data-support-reveal>
             <header class="rt-section-heading">

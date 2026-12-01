@@ -37,22 +37,6 @@
                 ></span>
             </div>
 
-            <p
-                x-cloak
-                x-show.important="showIosInstallHelp"
-                class="rounded-xl bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900 ring-1 ring-inset ring-sky-200 dark:bg-sky-500/10 dark:text-sky-100 dark:ring-sky-500/30"
-            >
-                {{ __('app.push_ios_install_compact') }}
-            </p>
-
-            <p
-                x-cloak
-                x-show.important="!install.installed && !showIosInstallHelp && !canPromptInstall"
-                class="rounded-xl bg-rt-surface-muted px-4 py-3 text-sm leading-6 text-rt-muted ring-1 ring-inset ring-rt-border/60 dark:bg-rt-dark-surface-muted dark:text-rt-dark-muted dark:ring-rt-dark-border/60"
-            >
-                {{ __('app.push_install_manually_description') }}
-            </p>
-
             <div class="flex flex-wrap gap-2">
                 <button
                     x-cloak

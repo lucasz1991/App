@@ -13,8 +13,9 @@
     'confirmLabel' => null,
 ])
 {{--
-    Modi: primary, secondary (Standard), danger, success, link und icon.
+    Modi: primary, secondary (Standard), danger, success, link, icon und plain.
     Unbekannte Modi (auch das fruehere 'basic') fallen auf secondary zurueck.
+    plain ueberlaesst die Darstellung den uebergebenen Klassen.
 
     mode="icon" ist der quadratische Icon-Knopf:
       size  sm (h-8) | md (h-10) | lg (h-11)
@@ -27,6 +28,7 @@
 @php
 
 $isIcon = $mode === 'icon';
+$isPlain = $mode === 'plain';
 
 $modeClasses = match ($mode) {
     'primary' => ' text-white dark:text-white bg-rt-red hover:bg-rt-red-dark focus:ring-white/80 border-rt-red',
@@ -65,7 +67,9 @@ if (is_string($can) && $can !== '') {
 $isDeniedByCan = ! $isAllowed;
 $isDisabled = $isDeniedByCan || ! in_array($attributes->get('disabled'), [null, false], true);
 
-if ($isIcon) {
+if ($isPlain) {
+    $classes = '';
+} elseif ($isIcon) {
     $toneClasses = match ($tone) {
         'plain' => '',
         'quiet' => 'rt-ui-button rt-ui-button-secondary rounded-lg border border-rt-border/70 bg-rt-control text-rt-muted shadow-none transition-all duration-200 ease-rt-spring hover:border-rt-accent/35 hover:text-rt-accent active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rt-accent/15 dark:border-rt-dark-border/70 dark:bg-rt-dark-control dark:text-rt-dark-muted dark:hover:border-rt-dark-accent/35 dark:hover:text-rt-dark-accent',
@@ -84,7 +88,7 @@ if ($isIcon) {
     }
 }
 
-if ($isDisabled) {
+if ($isDisabled && ! $isPlain) {
     $classes .= ' opacity-80 cursor-not-allowed';
 }
 

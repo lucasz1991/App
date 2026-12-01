@@ -125,7 +125,7 @@ class GlobalSearch extends Component
                 'description' => __('app.profile_and_support'),
                 'url' => Route::has('help') ? route('help') : route('support'),
                 'icon' => 'help-circle',
-                'keywords' => 'hilfe anleitung app installieren installation ios android push pwa',
+                'keywords' => 'hilfe anleitung mitteilungen benachrichtigungen notifications push',
                 'allowed' => Route::has('help'),
             ],
             [

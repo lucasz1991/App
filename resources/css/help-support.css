@@ -112,10 +112,6 @@
 }
 
 .rt-help-hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.65fr);
-    gap: clamp(1.5rem, 4vw, 4.5rem);
-    min-height: 25rem;
     padding: clamp(1.4rem, 4vw, 3.75rem);
 }
 
@@ -270,106 +266,6 @@
     font-weight: 650;
     letter-spacing: 0.03em;
 }
-
-.rt-help-install-control {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-width: 0;
-    padding: clamp(1.1rem, 2vw, 1.45rem);
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 1.35rem;
-    background: rgba(255, 255, 255, 0.075);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(18px);
-}
-
-.rt-help-install-control__icon {
-    position: relative;
-    display: grid;
-    width: 3rem;
-    height: 3rem;
-    place-items: center;
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 0.95rem;
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
-    font-size: 1.15rem;
-}
-
-.rt-help-install-control__icon span {
-    position: absolute;
-    right: -0.16rem;
-    bottom: -0.16rem;
-    width: 0.72rem;
-    height: 0.72rem;
-    border: 3px solid var(--assist-night);
-    border-radius: 50%;
-    background: #3dd68c;
-}
-
-.rt-help-install-control__label {
-    margin: 1.5rem 0 0;
-    color: #ff9eb0;
-    font-size: 0.66rem;
-    font-weight: 750;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-}
-
-.rt-help-install-control h3 {
-    margin: 0.4rem 0 0;
-    color: #ffffff;
-    font-size: 1.3rem;
-    font-weight: 680;
-}
-
-.rt-help-install-control > div > p:last-child,
-.rt-help-install-control__action > p:first-child {
-    margin: 0.65rem 0 0;
-    color: #aeb9ca;
-    font-size: 0.78rem;
-    line-height: 1.55;
-}
-
-.rt-help-install-control__action {
-    margin-top: 1.5rem;
-}
-
-.rt-help-install-control__action button {
-    display: inline-flex;
-    width: 100%;
-    min-height: 3rem;
-    align-items: center;
-    justify-content: center;
-    gap: 0.65rem;
-    margin-top: 0.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 0.9rem;
-    background: var(--assist-red);
-    box-shadow: 0 13px 30px -16px rgba(228, 0, 43, 0.9);
-    color: #ffffff;
-    font-size: 0.84rem;
-    font-weight: 720;
-    transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
-}
-
-.rt-help-install-control__action button:disabled {
-    cursor: default;
-    background: #16865b;
-    box-shadow: none;
-}
-
-.rt-help-install-control__notice,
-.rt-help-install-control__error {
-    margin: 0.6rem 0 0 !important;
-    font-size: 0.72rem !important;
-}
-
-.rt-help-install-control__notice { color: #82e6b7 !important; }
-.rt-help-install-control__error { color: #ff9eb0 !important; }
 
 /* App-like jump rail */
 .rt-help-quicknav {
@@ -748,56 +644,13 @@
 
 .rt-help-personal > small i { margin-top: 0.15rem; color: #299c6a; }
 
-/* Installation */
-.rt-help-install {
-    overflow: hidden;
+/* Notifications */
+.rt-help-notifications {
     scroll-margin-top: 6.5rem;
     border: 1px solid var(--assist-line);
     border-radius: 1.4rem;
     background: var(--assist-bg);
     box-shadow: var(--assist-shadow);
-}
-
-.rt-help-install__header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1.5rem;
-    align-items: center;
-    padding: clamp(1.35rem, 3vw, 2.25rem);
-    background:
-        radial-gradient(circle at 92% -10%, rgba(228, 0, 43, 0.2), transparent 35%),
-        var(--assist-night);
-    color: #ffffff;
-}
-
-.rt-help-install__header h2 {
-    margin: 0.55rem 0 0;
-    color: #ffffff;
-    font-size: clamp(1.45rem, 2.6vw, 2.25rem);
-    font-weight: 700;
-    letter-spacing: -0.04em;
-}
-
-.rt-help-install__header > div > p:last-child {
-    max-width: 48rem;
-    margin: 0.75rem 0 0;
-    color: #aeb9ca;
-    font-size: 0.82rem;
-    line-height: 1.65;
-}
-
-.rt-help-install__device {
-    display: flex;
-    align-items: end;
-    gap: 0.45rem;
-    color: rgba(255, 255, 255, 0.9);
-}
-
-.rt-help-install__device i:first-child { font-size: 2.6rem; }
-.rt-help-install__device i:last-child { color: #ff7891; font-size: 3.4rem; }
-
-.rt-help-notifications {
-    border-bottom: 1px solid var(--assist-line);
 }
 
 .rt-help-notifications > summary {
@@ -844,123 +697,6 @@
 .rt-help-notifications__body {
     padding: 0 clamp(1rem, 2.4vw, 1.5rem) 1.4rem;
 }
-
-.rt-help-install__label {
-    padding: 1rem clamp(1rem, 2.4vw, 1.5rem) 0;
-    color: var(--assist-soft);
-    font-size: 0.65rem;
-    font-weight: 780;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-}
-
-.rt-help-device-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.8rem;
-    padding: 1rem clamp(1rem, 2.4vw, 1.5rem) clamp(1rem, 2.4vw, 1.5rem);
-    scroll-margin-top: 6.5rem;
-}
-
-.rt-help-device-card {
-    min-width: 0;
-    padding: 1.1rem;
-    border: 1px solid var(--assist-line);
-    border-radius: 1rem;
-    background: var(--assist-bg-soft);
-}
-
-.rt-help-device-card--desktop {
-    grid-column: 1 / -1;
-}
-
-.rt-help-device-card > header {
-    display: flex;
-    gap: 0.8rem;
-    align-items: center;
-}
-
-.rt-help-device-card > header > span {
-    display: grid;
-    width: 2.65rem;
-    height: 2.65rem;
-    flex: 0 0 auto;
-    place-items: center;
-    border: 1px solid var(--assist-line);
-    border-radius: 0.85rem;
-    background: var(--assist-bg);
-    color: var(--assist-ink);
-    font-size: 1.2rem;
-}
-
-.rt-help-device-card header small {
-    display: block;
-    color: var(--assist-red);
-    font-size: 0.6rem;
-    font-weight: 750;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-}
-
-.rt-help-device-card header h3 {
-    margin: 0.18rem 0 0;
-    color: var(--assist-ink);
-    font-size: 0.92rem;
-    font-weight: 700;
-}
-
-.rt-help-device-card ol {
-    display: grid;
-    gap: 0.65rem;
-    margin: 1rem 0 0;
-    padding: 0;
-    list-style: none;
-}
-
-.rt-help-device-card li {
-    display: grid;
-    grid-template-columns: 1.55rem minmax(0, 1fr);
-    gap: 0.6rem;
-    align-items: start;
-}
-
-.rt-help-device-card li > span {
-    display: grid;
-    width: 1.55rem;
-    height: 1.55rem;
-    place-items: center;
-    border-radius: 0.48rem;
-    background: var(--assist-bg-muted);
-    color: var(--assist-red);
-    font-size: 0.62rem;
-    font-weight: 800;
-}
-
-.rt-help-device-card li p {
-    margin: 0;
-    color: var(--assist-muted);
-    font-size: 0.73rem;
-    line-height: 1.55;
-}
-
-.rt-help-desktop-steps {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
-    margin-top: 1rem;
-}
-
-.rt-help-desktop-steps h4 {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin: 0;
-    color: var(--assist-ink);
-    font-size: 0.72rem;
-    font-weight: 750;
-}
-
-.rt-help-desktop-steps ol { margin-top: 0.65rem; }
 
 /* FAQ */
 .rt-help-faq {
@@ -1365,7 +1101,6 @@
 }
 
 @media (hover: hover) {
-    .rt-help-install-control__action button:not(:disabled):hover { transform: translateY(-2px); background: #ef1641; box-shadow: 0 16px 34px -15px rgba(228, 0, 43, 0.95); }
     .rt-help-quicknav a:hover { background: var(--assist-bg-soft); }
     .rt-help-quicknav a:hover > i { color: var(--assist-red); transform: translateY(3px); }
     .rt-help-topic > button:hover { background: var(--assist-bg-soft); }
@@ -1374,7 +1109,6 @@
 }
 
 @media (max-width: 1023px) {
-    .rt-help-hero { grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.55fr); gap: 1.5rem; }
     .rt-help-workspace { grid-template-columns: minmax(0, 1fr); }
     .rt-help-personal { position: relative; top: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1.25rem; align-items: center; }
     .rt-help-personal__rail { display: none; }
@@ -1397,17 +1131,12 @@
     .rt-help-hero,
     .rt-support-hero { border-radius: 1.25rem; }
 
-    .rt-help-hero {
-        grid-template-columns: minmax(0, 1fr);
-        min-height: 0;
-        padding: 1.15rem;
-    }
+    .rt-help-hero { padding: 1.15rem; }
 
     .rt-help-hero__copy h2,
     .rt-support-hero__copy h2 { font-size: clamp(1.75rem, 8.5vw, 2.5rem); }
     .rt-help-hero__ambient svg { right: -30%; bottom: 16%; width: 125%; height: 48%; opacity: 0.45; }
     .rt-help-hero__orb--one { left: 58%; }
-    .rt-help-install-control { min-height: 14rem; }
 
     .rt-help-quicknav {
         display: flex;
@@ -1425,9 +1154,6 @@
     .rt-help-personal > a { width: 100%; margin-top: 1rem; }
     .rt-help-personal > small { display: grid; }
 
-    .rt-help-device-grid { grid-template-columns: minmax(0, 1fr); }
-    .rt-help-device-card--desktop { grid-column: auto; }
-    .rt-help-desktop-steps { grid-template-columns: minmax(0, 1fr); }
     .rt-help-faq { grid-template-columns: minmax(0, 1fr); }
 
     .rt-support-hero {
@@ -1458,8 +1184,6 @@
     .rt-help-topic > button { grid-template-columns: minmax(0, 1fr) auto; gap: 0.7rem; }
     .rt-help-topic__index { display: none; }
     .rt-help-topic__panel { padding-left: 1rem; }
-    .rt-help-install__header { grid-template-columns: minmax(0, 1fr); }
-    .rt-help-install__device { display: none; }
     .rt-help-faq details > p { padding-left: 1rem; }
 }
 

@@ -444,7 +444,7 @@ class EmployeeLocationTest extends TestCase
         $this->assertSame('running', WorkTimeEntry::first()->status);
     }
 
-    public function test_employee_ui_explains_session_choice_history_and_pwa_without_forcing_consent(): void
+    public function test_employee_ui_explains_session_choice_without_forcing_consent_or_showing_app_install(): void
     {
         $this->work();
         Livewire::actingAs($this->employee)->test(SessionPermissions::class)
@@ -460,7 +460,7 @@ class EmployeeLocationTest extends TestCase
             ->assertDontSeeHtml('data-permission-withdraw="location"')->assertSet('dialogOpen', false);
         // Standortfreigaben bleiben im globalen Dialog und Profil; im Arbeitstag steht kein Standortbereich.
         Livewire::actingAs($this->employee)->test(MyWork::class)
-            ->assertSee('RailTime als App installieren')
+            ->assertDontSee('RailTime als App installieren')
             ->assertDontSee('data-employee-location-status', false)->assertDontSee('App-Standort')
             ->call('showTab', 'time')->assertSet('tab', 'time')
             ->assertDontSee('data-employee-location-status', false)->assertDontSee('App-Standort');

@@ -9,24 +9,9 @@ use Livewire\Component;
 class PushSettings extends Component
 {
     /**
-     * Testversand anzeigen. Im Profil bewusst aus: dort ist das Panel absichtlich
-     * reduziert (siehe PwaFrontendTest). Die Hilfeseite setzt die Flagge, weil
-     * "installieren und testen" dort der eigentliche Zweck ist.
+     * Die Hilfeseite bietet einen Testversand für das aktuelle Gerät an.
      */
     public bool $showTest = false;
-
-    // Den frueheren Schalter $showInstall gibt es nicht mehr: die einzige
-    // Einbindung (Hilfeseite) hatte ihn abgeschaltet, weil die Seite genau
-    // eine Installationsaktion fuehrt (data-help-install-action). Aeltere
-    // Browser-Sitzungen tragen den Wert noch im Snapshot; Livewire uebergeht
-    // unbekannte Eigenschaften beim Hydrieren.
-    //
-    // Folge fuer Einbindungen: dieser Baustein loest die Installation nicht
-    // mehr selbst aus. Meldet der Browser canPromptInstall, zeigt die View
-    // weder Knopf noch manuellen Hinweis. Die einbindende Seite muss die
-    // Installationsaktion deshalb selbst bereitstellen (data-help-install-action,
-    // siehe livewire.help-center); promptInstall() in resources/js/pwa.js
-    // bleibt dafuer bestehen.
 
     public function render(): View
     {
@@ -55,7 +40,7 @@ class PushSettings extends Component
                     'statusLoadingDescription' => __('app.push_status_loading_description'),
                     'statusInsecure' => __('app.push_status_insecure'),
                     'statusInsecureDescription' => __('app.push_status_insecure_description'),
-                    'statusIosInstall' => __('app.push_status_ios_install'),
+                    'statusIosInstall' => __('support.help_notifications_unavailable_in_tab'),
                     'statusIosInstallDescription' => __('app.push_status_ios_install_description'),
                     'statusUnsupported' => __('app.push_status_unsupported'),
                     'statusUnsupportedDescription' => __('app.push_status_unsupported_description'),

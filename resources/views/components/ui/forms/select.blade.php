@@ -10,6 +10,14 @@
     'variant' => 'default',
 ])
 
+@if($variant === 'native')
+    <select {{ $attributes }} @disabled($disabled)>
+        @if($placeholder !== null)
+            <option value="">{{ $placeholder }}</option>
+        @endif
+        {{ $slot }}
+    </select>
+@else
 @php
     $slotHtml = trim((string) $slot);
     $options = [];
@@ -288,3 +296,4 @@
         </x-slot:content>
     </x-ui.dropdown.anchor-dropdown>
 </div>
+@endif

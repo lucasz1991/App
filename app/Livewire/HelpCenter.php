@@ -56,7 +56,7 @@ class HelpCenter extends Component
     {
         if (app()->getLocale() !== 'de') {
             return [
-                ['question' => 'Why am I not receiving push notifications?', 'answer' => 'Install RailTime on the device, allow notifications in Profile > Settings and check the notification permissions of the operating system.'],
+                ['question' => 'Why am I not receiving push notifications?', 'answer' => 'Check the device status under Notifications and the notification permissions on your device. On iPhone and iPad, push notifications are available in the web app opened from the Home Screen.'],
                 ['question' => 'Where can I continue a wagon list?', 'answer' => 'Existing drafts appear first on the wagon list page. Open a draft to continue exactly where you stopped.'],
                 ['question' => 'How do I move a file?', 'answer' => 'Drag the file card onto a folder or onto one of the breadcrumbs above the file grid.'],
                 ['question' => 'How do I contact support?', 'answer' => 'Open Support from My area and include the steps, expected result and, if possible, a screenshot.'],
@@ -66,7 +66,7 @@ class HelpCenter extends Component
         return [
             [
                 'question' => 'Warum erhalte ich keine Push-Benachrichtigungen?',
-                'answer' => 'Installieren Sie RailTime auf dem Gerät, erlauben Sie Benachrichtigungen unter Profil > Einstellungen und prüfen Sie zusätzlich die Mitteilungsrechte des Betriebssystems.',
+                'answer' => 'Prüfen Sie unter „Mitteilungen“ den Gerätestatus und kontrollieren Sie die Benachrichtigungsrechte Ihres Geräts. Auf iPhone und iPad sind Push-Mitteilungen in der vom Home-Bildschirm geöffneten Web-App verfügbar.',
             ],
             [
                 'question' => 'Wo kann ich eine Wagenliste fortsetzen?',

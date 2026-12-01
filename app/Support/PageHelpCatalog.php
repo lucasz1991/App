@@ -496,18 +496,18 @@ final class PageHelpCatalog
             $this->entry(
                 'Hilfe und Einführung',
                 'Help and introduction',
-                'RailTime-Funktionen nach Bereichen durchsuchen, Einführungsthemen nachlesen und die App installieren.',
-                'Search RailTime functions by area, revisit introduction topics and install the app.',
+                'RailTime-Funktionen nach Bereichen durchsuchen und Einführungsthemen nachlesen.',
+                'Search RailTime functions by area and revisit introduction topics.',
                 [
                     'Die Suche berücksichtigt Titel, Beschreibung und alle Schritt-für-Schritt-Hinweise.',
                     'Aufklappbare Themen erklären den jeweiligen Arbeitsbereich ausführlich.',
-                    'Installationsanleitungen decken iOS, Android, Windows und macOS ab.',
+                    'Im Abschnitt „Mitteilungen“ können Sie Push-Benachrichtigungen für das aktuelle Gerät verwalten und testen.',
                     'Wenn ein Ablauf unklar bleibt, führt der Support-Link direkt zur Anfrage.',
                 ],
                 [
                     'Search covers titles, descriptions and every step-by-step hint.',
                     'Expandable topics explain each work area in detail.',
-                    'Installation guides cover iOS, Android, Windows and macOS.',
+                    'In the Notifications section, you can manage and test push notifications for the current device.',
                     'If a workflow remains unclear, the support link opens a request directly.',
                 ],
                 'Hilfe',
