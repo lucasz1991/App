@@ -611,6 +611,7 @@ class TimelinePlanningActionsTest extends TestCase
 
     public function test_an_existing_assignment_remains_visible_after_the_employee_loses_planning_eligibility(): void
     {
+        (require database_path('migrations/2026_10_06_100000_create_planning_enhancements.php'))->up();
         (require database_path('migrations/2026_11_23_190000_create_duty_activities.php'))->up();
         $team = Team::forceCreate(['name' => 'Mitarbeiter', 'personal_team' => false, 'user_id' => $this->manager->id]);
         $team->users()->attach([$this->anna->id, $this->ben->id]);
