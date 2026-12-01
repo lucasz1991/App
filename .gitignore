@@ -365,6 +365,8 @@ auth.json
 
 !/tests/Feature/DispositionSharedSelectTest.php
 !/tests/Feature/OutlookDesktopFlowTest.php
+!/tests/Feature/OutlookDesktopPairingTest.php
+!/tests/Frontend/outlook-desktop-client.test.js
 !/tests/Feature/AiIntakeFormProcessingTest.php
 !/tests/Feature/DirectIntakeOrderTest.php
 !/tests/Feature/IndependentIntakeFormUiTest.php

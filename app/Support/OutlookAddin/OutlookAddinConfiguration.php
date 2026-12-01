@@ -121,6 +121,7 @@ final class OutlookAddinConfiguration
                 'accountTemplateChoices' => $baseUrl !== '' ? $baseUrl.'/api/outlook-addin/account-template-choices' : '',
                 'desktopClient' => $baseUrl !== '' ? $baseUrl.'/api/outlook-addin/desktop-client' : '',
                 'desktopClientPairings' => $baseUrl !== '' ? $baseUrl.'/api/outlook-addin/desktop-client/pairings' : '',
+                'desktopClientSetup' => $baseUrl !== '' ? $baseUrl.'/api/outlook-addin/desktop-client/setup' : '',
             ],
             'urls' => ['profileSettings' => $baseUrl !== '' ? $baseUrl.'/user/profile?tab=outlook' : '',
                 'desktopClientInstall' => $baseUrl !== '' ? $baseUrl.route('desktop-app.download', absolute: false) : ''],

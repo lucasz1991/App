@@ -65,6 +65,9 @@ final class OutlookDesktopPairingService
         if ($pairing === null) {
             return $state;
         }
+        if ($pairing->status === 'pending' && $pairing->expires_at->isFuture()) {
+            return $state;
+        }
         $client = $pairing->status === 'paired' && $pairing->client_id
             ? $clients->firstWhere('id', $pairing->client_id) : null;
         if (! $client instanceof DeviceDesktopClient) {
@@ -93,7 +96,7 @@ final class OutlookDesktopPairingService
             $recent = OutlookDesktopPairing::query()->where('user_id', $user->id)
                 ->where('created_at', '>=', now()->subMinutes(10))->count();
             abort_if($recent >= self::REQUESTS_PER_WINDOW, 429, 'Bitte einen Moment warten und dann erneut koppeln.');
-            OutlookDesktopPairing::query()->where('user_id', $user->id)->where('status', 'pending')
+            OutlookDesktopPairing::query()->where('user_id', $user->id)->where('status', 'pending')->whereNull('key_hash')
                 ->update(['status' => 'expired', 'nonce_hash' => null]);
             $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
             $pairing = OutlookDesktopPairing::query()->create([
@@ -146,7 +149,7 @@ final class OutlookDesktopPairingService
         abort_unless($this->ready(), 503, 'Die Kopplung ist vorübergehend nicht verfügbar.');
         abort_unless(preg_match(self::NONCE_PATTERN, $nonce), 422, 'Ungültige Kopplungsanfrage.');
 
-        $pairing = OutlookDesktopPairing::query()->where('nonce_hash', hash('sha256', $nonce))->lockForUpdate()->first();
+        $pairing = OutlookDesktopPairing::query()->where('nonce_hash', hash('sha256', $nonce))->whereNull('key_hash')->lockForUpdate()->first();
         abort_unless($pairing !== null && $pairing->status === 'pending' && $pairing->expires_at->isFuture(), 404, 'Kopplungsanfrage abgelaufen.');
         $owner = (int) DeviceAssignment::query()->whereKey($client->device_assignment_id)->value('user_id');
         if ($owner !== (int) $pairing->user_id) {
@@ -171,7 +174,7 @@ final class OutlookDesktopPairingService
         }
 
         return OutlookDesktopPairing::query()->where('nonce_hash', hash('sha256', $nonce))
-            ->where('status', 'pending')->where('expires_at', '>', now())->exists();
+            ->whereNull('key_hash')->where('status', 'pending')->where('expires_at', '>', now())->exists();
     }
 
     /** Aktive Clients auf Geräten, die diesem Mitarbeiter gerade zugewiesen sind. */

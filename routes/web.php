@@ -43,6 +43,7 @@ use App\Http\Controllers\OperationsEvidenceController;
 use App\Http\Controllers\OperationsTravelReceiptController;
 use App\Http\Controllers\OperationsWorkspaceRedirectController;
 use App\Http\Controllers\OutlookAddin\DesktopPairingPageController;
+use App\Http\Controllers\OutlookAddin\DesktopOutlookSetupController;
 use App\Http\Controllers\OutlookAddin\OutlookAddinController;
 use App\Http\Controllers\ProfileEmailTemplateController;
 use App\Http\Controllers\PushSubscriptionController;
@@ -176,6 +177,14 @@ Route::get('/outlook-addin/geraet-koppeln/{nonce}', DesktopPairingPageController
     ->withoutMiddleware(LogActivity::class)
     ->middleware('throttle:30,1')
     ->name('outlook-addin.desktop-pairing');
+Route::middleware('throttle:30,1,outlook-desktop-setup-browser')->withoutMiddleware(LogActivity::class)->group(function () {
+    Route::get('/railtime-app/outlook/{pairing}/setup', [DesktopOutlookSetupController::class, 'start'])
+        ->whereUuid('pairing')->name('desktop-app.outlook-start');
+    Route::post('/railtime-app/outlook/{pairing}/download', [DesktopOutlookSetupController::class, 'download'])
+        ->whereUuid('pairing')->name('desktop-app.outlook-download');
+    Route::get('/railtime-app/outlook/verbinden/{challenge}', [DesktopOutlookSetupController::class, 'resume'])
+        ->where('challenge', '[a-f0-9]{64}')->name('desktop-app.outlook-resume');
+});
 
 // Legacy-Pfad fuer bereits installierte Manifeste/Service Worker. Auf Servern,
 // die physische Unterordner vor Laravel abfangen, zeigt die Anwendung selbst

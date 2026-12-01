@@ -11,6 +11,7 @@ const PC_STATES = ['unknown', 'paired', 'revoked'];
 const RESULT_STATES = ['pending', 'paired', 'expired', 'rejected'];
 const DEFAULT_TTL_MS = 120000;
 const MAX_TTL_MS = 10 * 60000;
+const MAX_SETUP_TTL_MS = 25 * 60000;
 const MAX_POLL_FAILURES = 3;
 const fail = code => Object.assign(new Error(code), { code });
 
@@ -19,6 +20,9 @@ const TEXT = Object.freeze({
     pair: 'Ist die RailTime-App auf diesem PC bereits eingerichtet? Dann kannst du ihn koppeln.',
     pairUnavailable: 'Für dein Konto ist eine RailTime-App eingerichtet. Die Kopplung ist derzeit nicht verfügbar.',
     pairing: 'Bestätige die Kopplung in der RailTime-App auf diesem PC.',
+    setupPending: 'Öffne nach dem Download das Windows-Setup. Outlook verbindet sich anschließend automatisch mit der RailTime-App.',
+    setupHelp: 'Nach dem Setup wird dieser PC mit deinem bestätigten Outlook-Konto verbunden.',
+    setupFailed: 'Die automatische Outlook-Einrichtung konnte gerade nicht gestartet werden.',
     running: 'App läuft',
     stopped: 'App ist gerade nicht gestartet',
     preparing: 'Kopplung wird vorbereitet …',
@@ -62,6 +66,7 @@ export function normalizeDesktopClientState(value) {
         running: paired && value.running === true,
         installUrl: httpsUrl(value.installUrl),
         pairingAvailable: value.account !== 'none' && value.pairingAvailable === true,
+        ...(value.setupAvailable === true ? { setupAvailable: true } : {}),
     });
 }
 
@@ -73,8 +78,10 @@ export function normalizePairingRequest(value, now = Date.now()) {
         ? Math.min(Math.max(Math.round(value.pollAfterMs), 1000), 10000) : 2000;
     // Eine abweichende PC-Uhr darf die Anfrage weder sofort beenden noch endlos verlängern.
     const remaining = typeof value.expiresAt === 'string' ? Date.parse(value.expiresAt) - now : Number.NaN;
-    const ttl = Number.isFinite(remaining) && remaining > 0 && remaining <= MAX_TTL_MS ? remaining : DEFAULT_TTL_MS;
-    return Object.freeze({ id: value.id, url, pollAfterMs, deadline: now + ttl });
+    const setup = value.kind === 'setup';
+    const maxTtl = setup ? MAX_SETUP_TTL_MS : MAX_TTL_MS;
+    const ttl = Number.isFinite(remaining) && remaining > 0 && remaining <= maxTtl ? remaining : DEFAULT_TTL_MS;
+    return Object.freeze({ id: value.id, url, pollAfterMs, deadline: now + ttl, ...(setup ? { setup: true } : {}) });
 }
 
 export function normalizePairingResult(value) {
@@ -139,6 +146,7 @@ export function createDesktopPairingStore(resolveStorage = () => globalThis.loca
 export function createDesktopClientSession({ readMailbox, authenticate, request, endpoints, store, now = () => Date.now() }) {
     const stateUrl = httpsUrl(endpoints?.state);
     const pairingsUrl = httpsUrl(endpoints?.pairings);
+    const setupUrl = httpsUrl(endpoints?.setup);
     if (!stateUrl || !pairingsUrl || typeof request !== 'function' || typeof authenticate !== 'function') {
         throw fail('DESKTOP_CLIENT_UNAVAILABLE');
     }
@@ -183,6 +191,18 @@ export function createDesktopClientSession({ readMailbox, authenticate, request,
             if (!pairing) throw fail('DESKTOP_PAIRING_RESPONSE_INVALID');
             return Object.freeze({ ...pairing, account });
         },
+        async requestSetup() {
+            if (!setupUrl || new URL(setupUrl).origin !== new URL(stateUrl).origin) throw fail('DESKTOP_CLIENT_UNAVAILABLE');
+            const { account, payload } = await send(setupUrl, 'POST', { allowPopup: true });
+            const pairing = normalizePairingRequest(payload?.pairing, now());
+            const key = payload?.pairing?.pairingKey;
+            if (!pairing?.setup || new URL(pairing.url).origin !== new URL(setupUrl).origin
+                || new URL(pairing.url).pathname !== '/railtime-app/outlook/' + pairing.id + '/setup'
+                || !/^#[A-Za-z0-9_-]{43}$/.test(new URL(pairing.url).hash)
+                || typeof key !== 'string' || !PAIRING_KEY.test(key)) throw fail('DESKTOP_PAIRING_RESPONSE_INVALID');
+            if (!keys.write(account, key)) throw fail('DESKTOP_PAIRING_STORAGE_UNAVAILABLE');
+            return Object.freeze({ ...pairing, account });
+        },
         /** Der Schlüssel verlässt die Sitzung nie: er wird nur gespeichert, nicht zurückgegeben. */
         async pollPairing(pairing) {
             if (typeof pairing?.id !== 'string' || !UUID.test(pairing.id) || typeof pairing.account !== 'string') {
@@ -225,10 +245,12 @@ export function bindDesktopClientView(root, { session, installUrl = null, openBr
     const pair = part('pair');
     const pending = part('pending');
     const confirm = part('confirm');
+    const validity = region.querySelector('#outlook-desktop-client-validity');
     const forget = part('forget');
     const feedback = part('feedback');
     const installHref = httpsUrl(installUrl);
     if (install && installHref) install.href = installHref;
+    const manualHelp = installHelp?.textContent || '';
 
     let snapshot = null;
     let pairing = null;
@@ -260,22 +282,29 @@ export function bindDesktopClientView(root, { session, installUrl = null, openBr
         setText(status, view === 'install' ? TEXT.install
             : view === 'pair' ? (snapshot.pairingAvailable ? TEXT.pair : TEXT.pairUnavailable)
                 : view === 'paired' ? `${snapshot.deviceName || 'Dieser PC'} ist mit Outlook gekoppelt.`
-                    : view === 'pairing' ? TEXT.pairing : '');
+                    : view === 'pairing' ? (pairing.setup ? TEXT.setupPending : TEXT.pairing) : '');
         setText(running, view === 'paired' ? (snapshot.running ? TEXT.running : TEXT.stopped) : '');
         setHidden(running, view !== 'paired');
         const showInstall = Boolean(installHref) && view !== 'paired' && view !== 'pairing';
+        const automaticSetup = snapshot?.setupAvailable === true && typeof session.requestSetup === 'function';
         setHidden(install, !showInstall);
+        setText(install, automaticSetup ? 'Mit Outlook einrichten ↗' : 'Windows-Setup herunterladen ↗');
         setHidden(installHelp, !showInstall);
+        setText(installHelp, automaticSetup ? TEXT.setupHelp : manualHelp);
         if (refreshButton) {
-            refreshButton.hidden = view === 'pairing';
+            refreshButton.hidden = view === 'pairing' || automaticSetup;
             refreshButton.disabled = busy;
         }
         if (pair) {
-            pair.hidden = view !== 'pair' || !snapshot?.pairingAvailable;
+            pair.hidden = view !== 'pair' || !snapshot?.pairingAvailable || automaticSetup;
             pair.disabled = busy;
         }
         setHidden(pending, view !== 'pairing');
-        if (confirm && pairing) confirm.href = pairing.url;
+        if (confirm && pairing) {
+            confirm.href = pairing.url;
+            setText(confirm, pairing.setup ? 'Setup-Download öffnen ↗' : 'In der RailTime-App bestätigen ↗');
+            setText(validity, pairing.setup ? 'Gilt 20 Minuten.' : 'Gilt 2 Minuten.');
+        }
         if (forget) {
             forget.hidden = view !== 'paired';
             forget.disabled = busy;
@@ -381,8 +410,31 @@ export function bindDesktopClientView(root, { session, installUrl = null, openBr
     };
     doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
-    const onInstallClick = event => {
+    const onInstallClick = async event => {
         if (destroyed || install.hidden || event.defaultPrevented) return;
+        if (snapshot?.setupAvailable && typeof session.requestSetup === 'function') {
+            event.preventDefault();
+            if (busy) return;
+            busy = true;
+            pairNotice = '';
+            render();
+            try {
+                pairing = await session.requestSetup();
+            } catch (error) {
+                pairNotice = error?.code === 'HTTP_429' ? TEXT.throttled : TEXT.setupFailed;
+            } finally {
+                busy = false;
+            }
+            if (destroyed) return;
+            render();
+            if (pairing) {
+                try {
+                    if (!openBrowserWindow?.(pairing.url)) doc.defaultView?.open(pairing.url, '_blank', 'noopener,noreferrer');
+                } catch { /* The setup download remains available as a link. */ }
+                schedulePoll(pairing.pollAfterMs);
+            }
+            return;
+        }
         try {
             if (openBrowserWindow?.(installHref)) event.preventDefault();
         } catch { /* Der Link bleibt als Browser-Ersatz verwendbar. */ }

@@ -100,6 +100,9 @@ Route::get('/outlook-addin/desktop-client', [OutlookAddinDesktopClientController
 Route::post('/outlook-addin/desktop-client/pairings', [OutlookAddinDesktopClientController::class, 'start'])
     ->middleware(['throttle:outlook-addin', 'throttle:12,10'])
     ->name('api.outlook-addin.desktop-client.pairings.store');
+Route::post('/outlook-addin/desktop-client/setup', [OutlookAddinDesktopClientController::class, 'startSetup'])
+    ->middleware(['throttle:outlook-addin', 'throttle:12,10,outlook-desktop-setup-addin'])
+    ->name('api.outlook-addin.desktop-client.setup');
 Route::get('/outlook-addin/desktop-client/pairings/{pairing}', [OutlookAddinDesktopClientController::class, 'poll'])
     ->whereUuid('pairing')
     ->middleware('throttle:outlook-addin')
@@ -140,6 +143,8 @@ Route::prefix('device-client/v1')->name('api.device-client.')->group(function ()
         ->where('document', '[a-z0-9][a-z0-9-]{0,190}')->whereNumber('version')->middleware('throttle:device-desktop-client')->name('files.show');
     Route::post('/enroll', [DeviceDesktopClientController::class, 'enroll'])
         ->middleware('throttle:6,1')->name('enroll');
+    Route::post('/outlook-setup', [DeviceDesktopClientController::class, 'outlookSetup'])
+        ->middleware('throttle:12,1,outlook-desktop-setup-native')->name('outlook-setup');
     Route::post('/sync', [DeviceDesktopClientController::class, 'sync'])
         ->middleware('throttle:device-desktop-client')->name('sync');
     Route::post('/jobs/{job}/result', [DeviceDesktopClientController::class, 'result'])
