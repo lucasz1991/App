@@ -67,7 +67,11 @@
                             @if($publishedChanges->isNotEmpty())
                                 <section class="rt-request-dialog__change-summary" aria-label="Planänderungen im Überblick" data-personal-request-change-summary>
                                     <strong><i class="fal fa-pen" aria-hidden="true"></i>{{ $publishedChanges->count() }} {{ $publishedChanges->count() === 1 ? 'Änderung' : 'Änderungen' }}</strong>
-                                    <span title="{{ $changeLabels->join(', ') }}">{{ $changeLabels->take(2)->join(', ') }}@if($changeLabels->count() > 2) <span class="rt-request-dialog__change-more">+{{ $changeLabels->count() - 2 }} weitere</span>@endif</span>
+                                    @if($publishedChanges->count() === 1)
+                                        <span class="rt-request-dialog__change-values">{{ $publishedChanges->first()['label'] }}: <span>{{ $publishedChanges->first()['before'] }}</span> <span aria-hidden="true">→</span><span class="sr-only">auf</span> <b>{{ $publishedChanges->first()['after'] }}</b></span>
+                                    @else
+                                        <span title="{{ $changeLabels->join(', ') }}">{{ $changeLabels->take(2)->join(', ') }}@if($changeLabels->count() > 2) <span class="rt-request-dialog__change-more">+{{ $changeLabels->count() - 2 }} weitere</span>@endif</span>
+                                    @endif
                                     <x-ui.buttons.button-basic type="button" mode="link" class="rt-request-dialog__change-link" :x-on:click="'selectTab('.\Illuminate\Support\Js::from($scopedId.'-details').', true)'" :aria-controls="'panel-'.$scopedId.'-details'">Änderungen ansehen <i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
                                 </section>
                             @endif

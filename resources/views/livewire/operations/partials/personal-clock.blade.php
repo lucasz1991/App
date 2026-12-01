@@ -3,7 +3,7 @@
     @if($workTimeReady)
         @include('operations.partials.work-clock', ['compactMobileClock' => $compactMobileClock ?? false, 'compactActionClock' => $compactActionClock ?? false])
         <p x-data="{ submitted: false }" x-show="submitted" x-cloak role="status" tabindex="-1"
-            x-on:work-time-day-submitted.window="if ($event.detail.workspace === $el.closest('[data-personal-workspace]')?.getAttribute('wire:id')) { submitted = true; $nextTick(() => $el.focus()) }"
+            x-on:work-time-day-submitted.window="if ($event.detail.workspace === @js($this->getId())) { submitted = true; $nextTick(() => $el.focus()) }"
             x-on:work-time-day-opened.window="submitted = false"
             x-on:worktime-synced.window="submitted = false">Tagesbeleg bestätigt und zur Prüfung eingereicht.</p>
         @if(isset($dayReviewEntry))
@@ -15,7 +15,7 @@
         @php($generalTimezone = is_string($generalManual['timezone'] ?? null) ? $generalManual['timezone'] : '')
         <x-operations.modal wire:model="generalManualOpen" title="Arbeitszeit nachtragen">
             <form id="{{ $generalFormId }}" wire:key="{{ $generalFormId }}" wire:submit="saveGeneralManual" class="ops-form rt-personal-form rt-employee-form rt-employee-form--steps" data-employee-form data-employee-steps
-                x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="revealInvalid($event.target)">
+                x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="onInvalid($event)">
                 <x-operations.form-steps :labels="['Tätigkeit', 'Zeitraum', 'Prüfen']" />
                 <section class="rt-employee-form__step ops-full" data-form-step="0" x-show.important="step === 0">
                 <h3 data-step-heading tabindex="-1">Was hast du gearbeitet?</h3>

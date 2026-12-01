@@ -10,9 +10,9 @@
     x-data="rtViewportPager(@js($config))">
     <div class="rt-viewport-pager__viewport" x-ref="viewport" tabindex="0" role="region" aria-label="{{ $label }} · Inhalt" data-no-sidebar-swipe>{{ $slot }}</div>
     <nav class="rt-viewport-pager__footer" aria-label="{{ $label }} · Seiten" x-cloak x-show="loaded > 0 || meta.serverPage > 1">
-        <x-ui.buttons.button-basic type="button" class="rt-viewport-pager__arrow" x-bind:disabled="pending || !window().previous" x-on:click="turn(-1)" :aria-label="$label.' · Vorherige Seite'"><i class="far fa-chevron-left" aria-hidden="true"></i></x-ui.buttons.button-basic>
+        <x-ui.buttons.button-basic type="button" class="rt-viewport-pager__arrow" x-bind:disabled="pending || !range().previous" x-on:click="turn(-1)" :aria-label="$label.' · Vorherige Seite'"><i class="far fa-chevron-left" aria-hidden="true"></i></x-ui.buttons.button-basic>
         <span class="rt-viewport-pager__caption" role="status" aria-live="polite" aria-atomic="true" x-text="caption()"></span>
-        <x-ui.buttons.button-basic type="button" class="rt-viewport-pager__arrow" x-bind:disabled="pending || !window().next" x-on:click="turn(1)" :aria-label="$label.' · Nächste Seite'"><i class="far fa-chevron-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
+        <x-ui.buttons.button-basic type="button" class="rt-viewport-pager__arrow" x-bind:disabled="pending || !range().next" x-on:click="turn(1)" :aria-label="$label.' · Nächste Seite'"><i class="far fa-chevron-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
     </nav>
     <p class="rt-viewport-pager__error" x-show="error" x-text="error" x-cloak role="alert"></p>
     @isset($actions)<div class="rt-viewport-pager__actions">{{ $actions }}</div>@endisset

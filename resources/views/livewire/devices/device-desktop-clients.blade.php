@@ -36,14 +36,31 @@
         @endcan
 
         <details class="{{ $panel }}" data-desktop-release>
-            <summary class="cursor-pointer text-sm font-semibold">RailTime-App-Installer · {{ $release ? 'Version '.$release['version'].($release['signed'] ? ', signiert' : ', ohne Signatur') : 'noch nicht hochgeladen' }}</summary>
+            <summary class="cursor-pointer text-sm font-semibold">RailTime-App-Installer · {{ $release ? 'Version '.$release['version'] : 'noch nicht freigegeben' }}{{ $releaseDraft ? ' · GitHub-Entwurf '.$releaseDraft['version'] : '' }}</summary>
             <div class="mt-3 space-y-3 text-sm">
                 <p class="text-xs text-rt-muted">Mitarbeiter laden den freigegebenen Installer angemeldet unter „Meine Geräte“ herunter; das Outlook-Add-in verweist dorthin. Die Datei liegt im privaten Speicher, nicht öffentlich.</p>
                 @if($release)
                     <p>Version {{ $release['version'] }} · {{ number_format($release['size'] / 1048576, 1, ',', '.') }} MB · hochgeladen {{ \Illuminate\Support\Carbon::parse($release['uploaded_at'])->format('d.m.Y H:i') }}</p>
                     <p class="break-all font-mono text-xs text-rt-muted">SHA-256 {{ $release['sha256'] }}</p>
+                    <p class="text-xs text-rt-muted">{{ $release['signature'] !== '' ? 'Tauri-Update-Signatur geprüft.' : 'Manuell bereitgestellter Installer.' }} {{ $release['signed'] ? 'Enthält eine Windows-Signatur.' : 'Ohne Windows-Authenticode-Signatur.' }}</p>
+                    <p class="font-semibold">{{ $release['automatic'] ? 'Automatische Updates für verbundene Firmen-PCs aktiv' : 'Installer als Download verfügbar' }}</p>
                 @endif
                 @if($canManageRelease)
+                    @if($releaseDraft)
+                        <div class="space-y-2 rounded-xl border border-rt-border p-3">
+                            <h3 class="font-semibold">Signierter GitHub-Entwurf {{ $releaseDraft['version'] }}</h3>
+                            <p class="break-all font-mono text-xs text-rt-muted">SHA-256 {{ $releaseDraft['sha256'] }}</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" wire:click="publishUpdate('{{ $releaseDraft['sha256'] }}', false)" wire:loading.attr="disabled" class="rounded-xl border border-rt-border px-4 py-2 font-semibold">Als Download freigeben</button>
+                                <button type="button" wire:click="publishUpdate('{{ $releaseDraft['sha256'] }}', true)" wire:confirm="Diese Version automatisch auf verbundenen Firmen-PCs beim nächsten Leerlauf installieren?" wire:loading.attr="disabled" class="{{ $button }}">Automatische Installation freigeben</button>
+                            </div>
+                        </div>
+                    @endif
+                    @if($release && $release['automatic'])
+                        <button type="button" wire:click="setAutomaticUpdates('{{ $release['sha256'] }}', false)" wire:loading.attr="disabled" class="rounded-xl border border-rt-border px-4 py-2 font-semibold">Automatische Updates pausieren</button>
+                    @elseif($release && $release['signature'] !== '')
+                        <button type="button" wire:click="setAutomaticUpdates('{{ $release['sha256'] }}', true)" wire:confirm="Automatische Installation dieser Version für verbundene Firmen-PCs aktivieren?" wire:loading.attr="disabled" class="rounded-xl border border-rt-border px-4 py-2 font-semibold">Automatische Updates aktivieren</button>
+                    @endif
                     <form wire:submit="uploadRelease" class="grid gap-3 sm:grid-cols-3 sm:items-end">
                         <div>
                             <x-ui.forms.label for="desktop-release-file">Installer (.exe, NSIS)</x-ui.forms.label>

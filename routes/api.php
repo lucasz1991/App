@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\DeviceArtifactDownloadController;
+use App\Http\Controllers\Api\DeviceClientUpdateController;
 use App\Http\Controllers\Api\DeviceDesktopClientController;
 use App\Http\Controllers\Api\DeviceProviderWebhookController;
 use App\Http\Controllers\Api\OperationsController;
@@ -119,6 +120,13 @@ Route::get('/device-management/providers/{provider}/artifacts/{artifact}', Devic
 // Native Desktopclients besitzen eigene, widerrufbare Geraetecredentials.
 // Keine Microsoft-Tokens, Connector-Geheimnisse oder Nutzerpasswoerter.
 Route::prefix('device-client/v1')->name('api.device-client.')->group(function () {
+    Route::post('/releases/draft', [DeviceClientUpdateController::class, 'stage'])
+        ->middleware('throttle:6,1')->name('releases.draft');
+    Route::get('/updates/windows/x86_64/{version}', [DeviceClientUpdateController::class, 'check'])
+        ->where('version', '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}')->middleware('throttle:device-desktop-client')->name('updates.check');
+    Route::get('/updates/download/{version}/{sha256}', [DeviceClientUpdateController::class, 'download'])
+        ->where(['version' => '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}', 'sha256' => '[a-f0-9]{64}'])
+        ->middleware('throttle:device-desktop-client')->name('updates.download');
     Route::get('/help', [DeviceDesktopClientController::class, 'help'])->middleware('throttle:30,1')->name('help');
     Route::get('/support', [DeviceDesktopClientController::class, 'supportList'])->middleware('throttle:device-desktop-client')->name('support.index');
     Route::post('/support', [DeviceDesktopClientController::class, 'supportCreate'])->middleware('throttle:6,1')->name('support.create');

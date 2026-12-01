@@ -135,6 +135,20 @@ class DeviceDesktopClients extends Component
         $this->notice = 'Installer '.$release['version'].' freigegeben'.($release['signed'] ? ' (enthält eine Signatur)' : ' (ohne Signatur – Windows warnt beim Start)').'. Mitarbeiter laden ihn unter „Meine Geräte“ herunter.';
     }
 
+    public function publishUpdate(string $sha256, bool $automatic, DeviceClientReleaseService $releases): void
+    {
+        $release = $releases->publishDraft($sha256, $automatic, $this->actor());
+        $this->notice = $automatic
+            ? 'Version '.$release['version'].' für automatische Updates auf verbundenen Firmen-PCs freigegeben.'
+            : 'Version '.$release['version'].' als Installer unter „Meine Geräte“ freigegeben.';
+    }
+
+    public function setAutomaticUpdates(string $sha256, bool $enabled, DeviceClientReleaseService $releases): void
+    {
+        $releases->setAutomaticUpdates($sha256, $enabled, $this->actor());
+        $this->notice = $enabled ? 'Automatische Updates für verbundene Firmen-PCs aktiv.' : 'Automatische Updates pausiert. Der Installer bleibt verfügbar.';
+    }
+
     public function revoke(DeviceDesktopService $clients): void
     {
         $this->validate(['revokeConfirmed' => ['accepted']]);
@@ -178,8 +192,9 @@ class DeviceDesktopClients extends Component
         $releases = app(DeviceClientReleaseService::class);
         $release = $releases->current();
         $canManageRelease = $releases->canManage(auth()->user());
+        $releaseDraft = $canManageRelease ? $releases->draft() : null;
 
-        return view('livewire.devices.device-desktop-clients', compact('clients', 'selected', 'jobs', 'devices', 'commandsEnabled', 'setupBlocked', 'softwareReady', 'release', 'canManageRelease'))
+        return view('livewire.devices.device-desktop-clients', compact('clients', 'selected', 'jobs', 'devices', 'commandsEnabled', 'setupBlocked', 'softwareReady', 'release', 'canManageRelease', 'releaseDraft'))
             ->layout('layouts.master');
     }
 }

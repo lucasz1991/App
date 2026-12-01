@@ -21,7 +21,11 @@
         </details>
     </header>
     <div id="personal-time-clock" tabindex="-1">
-        @include('livewire.operations.partials.personal-clock', ['compactActionClock' => true])
+        @if($workTimeReady)
+            @include('livewire.operations.partials.personal-clock-access')
+        @else
+            @include('livewire.operations.partials.personal-clock', ['compactActionClock' => true])
+        @endif
     </div>
     <section class="rt-time-review__records" id="personal-time-issues" tabindex="-1">
         <div class="rt-time-review__filters"

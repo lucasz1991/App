@@ -154,9 +154,10 @@
 
 /* Fixed mobile work surfaces. Only the named data region may overflow. */
 @media (max-width: 767.98px) {
-    .rt-workday-page .rt-workday-screen { overflow: hidden; padding-bottom: 0; gap: 10px; }
+    .rt-workday-page .rt-workday-screen { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; gap: 10px; }
     .rt-workday-page .rt-workday-screen > :not(.rt-feedback):not([role="status"]) { min-height: 0; }
     .rt-workday-page .rt-today.rt-workday-overview-page { display: grid; flex: 1 1 0; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; height: 100%; gap: 10px; }
+    .rt-workday-page .rt-today.rt-workday-overview-page:not(:has(> [data-workday-actions])) { grid-template-rows: auto minmax(0, 1fr); }
     .rt-workday-page .rt-today > [data-workday-actions] { max-height: 34dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .rt-workday-page [data-personal-calendar], .rt-workday-page [data-personal-requests], .rt-workday-page [data-personal-time-review] { flex: 1 1 0; min-height: 0; height: 100%; }
     .rt-absence-list { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }

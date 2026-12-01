@@ -15,6 +15,7 @@
     'inline' => false,
     'fromLabel' => null,
     'untilLabel' => null,
+    'required' => false,
 ])
 @php
     $de = app()->getLocale() === 'de';
@@ -48,10 +49,10 @@
     </aside>@endunless
     <div class="rt-date-range-picker__main">
         <div class="rt-date-range-picker__fields">
-            <label :for="$id('range-from')"><span>{{ $fromLabel ?: ($singleDate ? ($de ? 'Datum' : 'Date') : ($de ? 'Von' : 'From')) }}</span><input :id="$id('range-from')" :value="fromText" @input="updateTyped(0, $event.target.value)" :disabled="busy" type="text" inputmode="numeric" autocomplete="off" placeholder="{{ $de ? 'TT.MM.JJJJ' : 'DD/MM/YYYY' }}" @if($fromErrorId) aria-invalid="true" @endif :aria-describedby="$id('range-status')@if($fromErrorId) + {{ \Illuminate\Support\Js::from(' '.$fromErrorId) }}@endif"></label>
+            <label :for="$id('range-from')"><span>{{ $fromLabel ?: ($singleDate ? ($de ? 'Datum' : 'Date') : ($de ? 'Von' : 'From')) }}</span><input :id="$id('range-from')" :value="fromText" @input="updateTyped(0, $event.target.value)" :disabled="busy" type="text" inputmode="numeric" autocomplete="off" @required($required) placeholder="{{ $de ? 'TT.MM.JJJJ' : 'DD/MM/YYYY' }}" @if($fromErrorId) aria-invalid="true" @endif :aria-describedby="$id('range-status')@if($fromErrorId) + {{ \Illuminate\Support\Js::from(' '.$fromErrorId) }}@endif"></label>
             @unless($singleDate)
             <span class="rt-date-range-picker__separator" aria-hidden="true">–</span>
-            <label :for="$id('range-until')"><span>{{ $untilLabel ?: ($de ? 'Bis' : 'To') }}</span><input :id="$id('range-until')" :value="untilText" @input="updateTyped(1, $event.target.value)" :disabled="busy" type="text" inputmode="numeric" autocomplete="off" placeholder="{{ $de ? 'TT.MM.JJJJ' : 'DD/MM/YYYY' }}" @if($untilErrorId) aria-invalid="true" @endif :aria-describedby="$id('range-status')@if($untilErrorId) + {{ \Illuminate\Support\Js::from(' '.$untilErrorId) }}@endif"></label>
+            <label :for="$id('range-until')"><span>{{ $untilLabel ?: ($de ? 'Bis' : 'To') }}</span><input :id="$id('range-until')" :value="untilText" @input="updateTyped(1, $event.target.value)" :disabled="busy" type="text" inputmode="numeric" autocomplete="off" @required($required) placeholder="{{ $de ? 'TT.MM.JJJJ' : 'DD/MM/YYYY' }}" @if($untilErrorId) aria-invalid="true" @endif :aria-describedby="$id('range-status')@if($untilErrorId) + {{ \Illuminate\Support\Js::from(' '.$untilErrorId) }}@endif"></label>
             @unless($inline)<button type="button" @click="clear()" :disabled="busy" class="rt-date-range-picker__clear">{{ $de ? 'Zurücksetzen' : 'Clear' }}</button>@endunless
             @endunless
         </div>

@@ -95,6 +95,7 @@ html.dark .rt-modal-frame:has([data-employee-form]) {
 .rt-employee-form--steps.ops-form { gap: 20px; }
 .rt-form-steps { display: grid; gap: 8px; min-width: 0; }
 .rt-form-steps__progress { margin: 0; color: var(--employee-form-muted); font-size: 12px; line-height: 1.4; }
+.rt-form-steps__validation { margin: 0; color: var(--employee-form-accent); font-size: 12px; line-height: 1.5; }
 .rt-form-steps ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .rt-form-steps button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 8px; border-bottom: 2px solid var(--employee-form-line); color: var(--employee-form-muted); font-size: 13px; font-weight: 600; }
 .rt-form-steps button > span { display: grid; width: 23px; height: 23px; place-items: center; border: 1px solid var(--employee-form-line); border-radius: 50%; font-size: 11px; }
@@ -116,6 +117,10 @@ html.dark .rt-modal-frame:has([data-employee-form]) {
 .rt-form-step-actions > .rt-ui-button-primary { margin-left: 0; }
 @media (max-width: 639px) {
     .rt-employee-form--steps.ops-form { gap: 16px; }
+    .rt-modal-shell:has([data-employee-steps]) { align-items: flex-start; padding: 0 !important; overflow: hidden; }
+    .rt-modal-frame:has([data-employee-steps]) { width: 100%; max-width: 100%; height: calc(100dvh - var(--rt-keyboard-inset, 0px)); max-height: calc(100dvh - var(--rt-keyboard-inset, 0px)); margin-block: 0; border: 0; border-radius: 0; }
+    .rt-modal-frame:has([data-employee-steps]) > .rt-modal-header { flex-shrink: 0; padding-top: max(16px, env(safe-area-inset-top)) !important; }
+    .rt-modal-frame:has([data-employee-steps]) > .rt-modal-footer { flex-shrink: 0; }
     .rt-employee-form__step { gap: 14px; }
     .rt-employee-form__step > h3 { font-size: 17px; }
     .rt-form-steps ol { gap: 4px; }
@@ -124,7 +129,7 @@ html.dark .rt-modal-frame:has([data-employee-form]) {
     .rt-form-step-actions .rt-ui-button { width: auto; flex: 0 1 auto; padding-inline: 10px; }
     .rt-form-step-actions > .rt-ui-button-primary { flex: 1 1 auto; max-width: 220px; }
     .rt-form-step-actions > .rt-form-step-actions__cancel { flex-shrink: 0; padding-left: 0; }
-    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__fields input { height: 40px; }
+    .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__fields input { height: 44px; }
     .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__day { height: 34px; }
     .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__calendars { padding: 6px 8px; }
     .rt-employee-form--steps .rt-date-range-picker--inline .rt-date-range-picker__footer { margin-top: 6px; padding: 6px 10px; }
