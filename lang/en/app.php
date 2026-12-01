@@ -1859,6 +1859,10 @@ return [
     'sound_event_message' => 'New message',
     'sound_event_chat' => 'New chat message',
     'sound_event_call' => 'Incoming video call',
+    'sound_event_clock_start' => 'Work time started',
+    'sound_event_clock_pause' => 'Break started',
+    'sound_event_clock_resume' => 'Work resumed',
+    'sound_event_clock_stop' => 'Work time ended',
 
     // Installation am Desktop
     'help_install_desktop_title' => 'On your computer (Windows & Mac)',

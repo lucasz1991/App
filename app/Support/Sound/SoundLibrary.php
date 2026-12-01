@@ -29,6 +29,10 @@ final class SoundLibrary
         'error' => 'error',
         'warning' => 'warning',
         'info' => 'info',
+        'clock_start' => 'success',
+        'clock_pause' => 'info',
+        'clock_resume' => 'ping',
+        'clock_stop' => 'descend',
         // Eingaenge
         'message' => 'message',
         'chat' => 'chat',
