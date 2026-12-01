@@ -123,7 +123,7 @@ final class OutlookAddinConfiguration
                 'desktopClientPairings' => $baseUrl !== '' ? $baseUrl.'/api/outlook-addin/desktop-client/pairings' : '',
             ],
             'urls' => ['profileSettings' => $baseUrl !== '' ? $baseUrl.'/user/profile?tab=outlook' : '',
-                'desktopClientInstall' => $baseUrl !== '' ? $baseUrl.'/railtime-app' : ''],
+                'desktopClientInstall' => $baseUrl !== '' ? $baseUrl.route('desktop-app.download', absolute: false) : ''],
             'marker' => (string) config('outlook_addin.marker', 'RT-SIGNATURE-MANAGED-V1'),
             'addinBuild' => app(OutlookAddinBuild::class)->metadata(),
         ];

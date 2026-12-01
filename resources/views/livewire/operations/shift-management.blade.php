@@ -2,7 +2,7 @@
     x-data="rtShiftDetailDrawer" x-on:operations-shift-detail-request.window="openShiftDetail($event.detail.id)">
     @if($viewMode !== 'timeline')
         <template x-teleport="[data-topbar-page-search]" wire:key="shift-plan-topbar-search">
-            <x-ui.forms.search context="page-topbar" wire:model.live.debounce.300ms="search" :results-count="$shifts->count()" placeholder="Schicht, Kunde oder Einsatzort suchen" aria-label="Schichten suchen" />
+            <x-ui.forms.search context="page-topbar" wire:model.live.debounce.300ms="search" :results-count="$matchingShiftCount" placeholder="Schicht, Kunde oder Einsatzort suchen" aria-label="Schichten suchen" />
         </template>
     @endif
     <x-ui.page-header-actions target="search">

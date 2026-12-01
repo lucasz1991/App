@@ -762,13 +762,106 @@ class ShiftManagement extends Component
             });
     }
 
+    private function serviceOverviewIndex(Builder $shifts): Collection
+    {
+        $staffing = (clone $shifts)
+            ->select(['shifts.order_id', 'shifts.starts_at', 'shifts.required_staff'])
+            ->selectRaw('CASE WHEN shifts.status IN (?, ?) THEN 0 ELSE 1 END AS active_shift', [ShiftStatus::Completed->value, ShiftStatus::Cancelled->value])
+            ->withCount([
+                'assignments as reserved_count' => fn (Builder $query) => $query->blocking(),
+                'assignments as confirmed_count' => fn (Builder $query) => $query->where('status', ShiftAssignmentStatus::Confirmed->value),
+            ])->toBase();
+
+        return $staffing->getConnection()->query()->fromSub($staffing, 'overview_shifts')->groupBy('order_id')
+            ->selectRaw(<<<'SQL'
+                order_id, MIN(starts_at) AS period_start, COUNT(*) AS matching_count,
+                SUM(active_shift) AS active_count,
+                SUM(active_shift * required_staff) AS required_total,
+                SUM(active_shift * reserved_count) AS reserved_total,
+                SUM(active_shift * confirmed_count) AS confirmed_total,
+                SUM(active_shift * CASE WHEN required_staff > reserved_count THEN required_staff - reserved_count ELSE 0 END) AS open_total
+                SQL)
+            ->get()->keyBy('order_id');
+    }
+
+    private function serviceSortValue(?Order $order, int $startsAt): int|string
+    {
+        return match ($this->serviceSortBy) {
+            'service' => $order?->title ?? '',
+            'customer' => $order?->customer?->company_name ?? '',
+            'status' => $order?->status?->label() ?? '',
+            default => $startsAt,
+        };
+    }
+
+    private function paginateServiceOverview(Collection $sortValues): LengthAwarePaginator
+    {
+        $sorted = $sortValues->sortKeysUsing(function ($left, $right) use ($sortValues): int {
+            $comparison = $this->serviceSortBy === 'period'
+                ? $sortValues[$left] <=> $sortValues[$right]
+                : strnatcasecmp($sortValues[$left], $sortValues[$right]);
+
+            return ($this->serviceSortDir === 'desc' ? -$comparison : $comparison) ?: ($left <=> $right);
+        });
+        $perPage = in_array($this->servicePerPage, [25, 50, 100], true) ? $this->servicePerPage : 50;
+        $currentPage = (int) $this->getPage('servicesPage');
+        $page = min(max(1, $currentPage), max(1, (int) ceil($sorted->count() / $perPage)));
+        if ($currentPage !== $page) {
+            $this->setPage($page, 'servicesPage');
+        }
+
+        return new LengthAwarePaginator(
+            $sorted->forPage($page, $perPage), $sorted->count(), $perPage, $page,
+            ['pageName' => 'servicesPage', 'path' => request()->url()],
+        );
+    }
+
+    private function serviceOverviewGroup(Collection $items): array
+    {
+        $order = $items->first()->order;
+        $staffingSeats = $items
+            ->reject(fn (Shift $shift) => in_array($shift->status, [ShiftStatus::Completed, ShiftStatus::Cancelled], true))
+            ->flatMap(fn (Shift $shift) => $shift->assignments
+                ->filter(fn (ShiftAssignment $assignment) => $assignment->status->blocksAvailability())
+                ->map(fn (ShiftAssignment $assignment) => [
+                    'id' => $assignment->id, 'user' => $assignment->user, 'shift' => $shift->title,
+                    'starts_at' => $shift->starts_at, 'ends_at' => $shift->ends_at,
+                ]))->values();
+
+        return [
+            'label' => $order ? $order->order_number.' · '.$order->title : 'Leistung nicht verfügbar',
+            'customer' => $order?->customer?->company_name,
+            'items' => $items,
+            'summary' => $this->staffingSummary($items),
+            'staffingSeats' => $staffingSeats,
+            'staffingUsers' => $staffingSeats->pluck('user')->filter()->unique('id')->values(),
+        ];
+    }
+
     public function render()
     {
         $this->ensureAdmin();
 
         [$from, $to] = $this->resolvedRange();
-        $shiftQuery = $this->filteredServiceShifts($from, $to)
-            ->with(['order.customer', 'assignments.user.profile', 'assignments.user.currentTeam']);
+        $serviceOverview = $this->viewMode === 'orders';
+        $shiftQuery = $this->filteredServiceShifts($from, $to);
+        $serviceIndex = null;
+        $serviceGroups = null;
+        // Filters evaluated on individual shifts still run before grouping. In the
+        // regular overview, page the matching orders before loading any staffing details.
+        if ($serviceOverview && $this->attentionFilter === 'all' && $this->mapLocationKey === null) {
+            $serviceIndex = $this->serviceOverviewIndex($shiftQuery);
+            $ordersForSort = $this->serviceSortBy === 'period' || $serviceIndex->isEmpty()
+                ? collect()
+                : Order::query()->with('customer:id,company_name')->whereKey($serviceIndex->keys()->all())
+                    ->get(['id', 'customer_id', 'title', 'status'])->keyBy('id');
+            $serviceGroups = $this->paginateServiceOverview($serviceIndex->map(fn ($row) => $this->serviceSortValue(
+                $ordersForSort->get($row->order_id),
+                $this->serviceSortBy === 'period' && $row->period_start ? CarbonImmutable::parse($row->period_start, 'UTC')->getTimestamp() : 0,
+            )));
+            $shiftQuery->whereIn('order_id', $serviceGroups->getCollection()->keys()->all());
+        }
+        $shiftQuery->with(['order.customer', 'assignments.user.profile', 'assignments.user.currentTeam']);
 
         if (in_array($this->viewMode, ['table', 'orders'], true) && $this->sortBy !== 'staffing') {
             $sortColumn = match ($this->sortBy) {
@@ -809,13 +902,15 @@ class ShiftManagement extends Component
         }
 
         $native = OperationsAccess::ready();
+        $showShiftChecks = ! $serviceOverview || $this->attentionFilter === 'conflicts';
         foreach ($shifts as $shift) {
-            $active = $shift->assignments->filter(fn ($assignment) => $assignment->status->blocksAvailability());
-            $details = $native && ! in_array($shift->status, [ShiftStatus::Cancelled, ShiftStatus::Completed], true)
-                ? app(PlanningTravelDisplay::class)->current($shift, $active->pluck('user')->filter(), $this->planningTravel[$shift->id] ?? []) : [];
-            $issues = collect($details)->map(fn ($detail) => $detail['issues'])->all();
-            $shift->setAttribute('planning_conflict_count', collect($issues)->filter(fn ($reasons) => $reasons !== [])->count());
-            $shift->setAttribute('planning_route_unchecked_count', collect($details)->filter(fn ($detail) => in_array($detail['route_state'], ['pending', 'unknown'], true))->count());
+            if ($showShiftChecks) {
+                $assignedUsers = $shift->assignments->filter(fn ($assignment) => $assignment->status->blocksAvailability())->pluck('user')->filter();
+                $details = $native && $assignedUsers->isNotEmpty() && ! in_array($shift->status, [ShiftStatus::Cancelled, ShiftStatus::Completed], true)
+                    ? app(PlanningTravelDisplay::class)->current($shift, $assignedUsers, $this->planningTravel[$shift->id] ?? []) : [];
+                $shift->setAttribute('planning_conflict_count', collect($details)->filter(fn ($detail) => $detail['issues'] !== [])->count());
+                $shift->setAttribute('planning_route_unchecked_count', collect($details)->filter(fn ($detail) => in_array($detail['route_state'], ['pending', 'unknown'], true))->count());
+            }
             $shift->setAttribute('feedback_pending', $shift->assignments->filter(fn ($a) => $a->status === ShiftAssignmentStatus::Requested && $a->plan_revision > 0 && $a->plan_revision === $shift->published_revision)->count());
             $shift->setAttribute('feedback_declined', $shift->assignments->filter(fn ($a) => $a->status === ShiftAssignmentStatus::Declined && $a->plan_revision > 0 && $a->plan_revision === $shift->published_revision)->count());
         }
@@ -860,7 +955,14 @@ class ShiftManagement extends Component
             ])->find($this->selectedShiftId)
             : null;
 
-        $summary = $this->staffingSummary($shifts);
+        $matchingShiftCount = $serviceIndex === null ? $shifts->count() : (int) $serviceIndex->sum('matching_count');
+        $summary = $serviceIndex === null ? $this->staffingSummary($shifts) : [
+            'shifts' => (int) $serviceIndex->sum('active_count'),
+            'required' => (int) $serviceIndex->sum('required_total'),
+            'reserved' => (int) $serviceIndex->sum('reserved_total'),
+            'confirmed' => (int) $serviceIndex->sum('confirmed_total'),
+            'open' => (int) $serviceIndex->sum('open_total'),
+        ];
         $selectedStaffing = $selectedShift ? ShiftCardData::from($selectedShift, $this->displayTimezone()) : null;
         $loadCandidates = $native && $this->detailOpen && $this->candidatesReady && $selectedStaffing?->open > 0;
         $rankedCandidates = $loadCandidates
@@ -887,59 +989,21 @@ class ShiftManagement extends Component
 
             return $assignment;
         }) : collect();
-        $orderGroups = $shifts->groupBy('order_id')->map(function (Collection $items): array {
-            $order = $items->first()->order;
-
-            return [
-                'label' => $order ? $order->order_number.' · '.$order->title : 'Leistung nicht verfügbar',
-                'customer' => $order?->customer?->company_name,
-                'items' => $items,
-                'summary' => $this->staffingSummary($items),
-                'staffingSeats' => $items
-                    ->reject(fn (Shift $shift) => in_array($shift->status, [ShiftStatus::Completed, ShiftStatus::Cancelled], true))
-                    ->flatMap(fn (Shift $shift) => $shift->assignments
-                        ->filter(fn (ShiftAssignment $assignment) => $assignment->status->blocksAvailability())
-                        ->map(fn (ShiftAssignment $assignment) => [
-                            'id' => $assignment->id, 'user' => $assignment->user, 'shift' => $shift->title,
-                            'starts_at' => $shift->starts_at, 'ends_at' => $shift->ends_at,
-                        ]))
-                    ->values(),
-                'staffingUsers' => $items
-                    ->reject(fn (Shift $shift) => in_array($shift->status, [ShiftStatus::Completed, ShiftStatus::Cancelled], true))
-                    ->flatMap(fn (Shift $shift) => $shift->assignments
-                        ->filter(fn (ShiftAssignment $assignment) => $assignment->status->blocksAvailability())
-                        ->pluck('user'))
-                    ->filter()->unique('id')->values(),
-            ];
-        });
-
-        // Sort the aggregated services, not their individual shifts or staffing counts.
-        $serviceSortValue = fn (array $group) => match ($this->serviceSortBy) {
-            'service' => $group['items']->first()->order?->title ?? '',
-            'customer' => $group['customer'] ?? '',
-            'status' => $group['items']->first()->order?->status?->label() ?? '',
-            default => $group['items']->min('starts_at')?->getTimestamp() ?? 0,
-        };
-        $orderGroups = $orderGroups->sort(function (array $a, array $b) use ($serviceSortValue): int {
-            $comparison = $this->serviceSortBy === 'period'
-                ? $serviceSortValue($a) <=> $serviceSortValue($b)
-                : strnatcasecmp($serviceSortValue($a), $serviceSortValue($b));
-
-            return ($this->serviceSortDir === 'desc' ? -$comparison : $comparison)
-                ?: ($a['items']->first()->order_id <=> $b['items']->first()->order_id);
-        });
-
-        // Pagination applies to complete services; never truncate their shifts or staffing totals.
-        $servicePerPage = in_array($this->servicePerPage, [25, 50, 100], true) ? $this->servicePerPage : 50;
-        $servicePage = min(max(1, (int) $this->getPage('servicesPage')), max(1, (int) ceil($orderGroups->count() / $servicePerPage)));
-        if ($this->viewMode === 'orders' && (int) $this->getPage('servicesPage') !== $servicePage) {
-            $this->setPage($servicePage, 'servicesPage');
+        $orderGroups = collect();
+        $selectedServiceMatchesFilters = false;
+        if ($serviceOverview) {
+            $shiftsByOrder = $shifts->groupBy('order_id');
+            $serviceGroups ??= $this->paginateServiceOverview($shiftsByOrder->map(fn (Collection $items) => $this->serviceSortValue(
+                $items->first()->order, $items->min('starts_at')?->getTimestamp() ?? 0,
+            )));
+            $selectedServiceMatchesFilters = $this->selectedServiceId !== null
+                && ($serviceIndex ?? $shiftsByOrder)->has($this->selectedServiceId);
+            $orderGroups = $serviceGroups->getCollection()->keys()
+                ->filter(fn ($orderId) => $shiftsByOrder->has($orderId))
+                ->mapWithKeys(fn ($orderId) => [$orderId => $this->serviceOverviewGroup($shiftsByOrder->get($orderId))]);
+            $serviceGroups->setCollection($orderGroups);
         }
-        $serviceGroups = new LengthAwarePaginator(
-            $orderGroups->forPage($servicePage, $servicePerPage), $orderGroups->count(), $servicePerPage, $servicePage,
-            ['pageName' => 'servicesPage', 'path' => request()->url()],
-        );
-        $this->syncServiceTableSelection($serviceGroups->getCollection()->map(fn ($group) => $group['items']->first()->order_id)->all());
+        $this->syncServiceTableSelection($orderGroups->keys()->all());
 
         $distributionShift = $this->distributionOpen && $this->distributionShiftId
             ? Shift::query()->with('order.customer')->withCount(['assignments as reserved_count' => fn (Builder $query) => $query->whereIn('status', ShiftAssignmentStatus::blockingValues())])->find($this->distributionShiftId)
@@ -963,13 +1027,15 @@ class ShiftManagement extends Component
             'distributionShift' => $distributionShift,
             'distributionCandidates' => $distributionCandidates,
             'distributionTravelAutoKey' => $distributionShift ? $this->travelContextKey($distributionShift->id, (int) $distributionShift->revision) : '',
-            'nativeOperations' => OperationsAccess::ready(),
-            'qualificationTypes' => OperationsAccess::ready() ? QualificationType::where('is_active', true)->orderBy('name')->get() : collect(),
+            'nativeOperations' => $native,
+            'qualificationTypes' => $native ? QualificationType::where('is_active', true)->orderBy('name')->get() : collect(),
             'shifts' => $shifts,
+            'matchingShiftCount' => $matchingShiftCount,
             'planMap' => $this->viewMode === 'map' ? GermanyMap::planning($shifts, true) : null,
             'dailyGroups' => $dailyGroups,
             'orderGroups' => $orderGroups,
             'serviceGroups' => $serviceGroups,
+            'selectedServiceMatchesFilters' => $selectedServiceMatchesFilters,
             'staffingGroups' => collect([
                 'open' => 'Besetzung offen',
                 'awaiting' => 'Bestätigung ausstehend',

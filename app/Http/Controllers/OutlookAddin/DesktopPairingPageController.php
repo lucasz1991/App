@@ -20,7 +20,7 @@ final class DesktopPairingPageController extends Controller
         $response = response()->view('outlook-addin.desktop-pairing', [
             'valid' => $valid,
             'appLink' => $valid ? 'railtime-client://pair?n='.$nonce : null,
-            'installUrl' => route('desktop-app.install'),
+            'installUrl' => route('desktop-app.download'),
             'cspNonce' => $cspNonce,
         ], $valid ? 200 : 410);
 

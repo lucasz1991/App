@@ -57,6 +57,8 @@ class StaffTimeline extends Component
 
     private const INITIAL_BATCH_SIZE = 24;
 
+    private const UNASSIGNABLE_PERSON_MESSAGE = 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.';
+
     #[Locked]
     #[Reactive]
     public string $from;
@@ -176,6 +178,8 @@ class StaffTimeline extends Component
         $choices = $this->availableCellChoices($userId, $date);
         $this->resetPlanningSelection();
         if ($choices === null) {
+            $this->dispatch('swal:toast', type: 'warning', text: self::UNASSIGNABLE_PERSON_MESSAGE);
+
             return false;
         }
 
@@ -192,7 +196,7 @@ class StaffTimeline extends Component
         $this->ensurePlanning();
         $choices = $this->availableCellChoices($userId, $date);
         if ($choices === null) {
-            return ['state' => 'blocked', 'label' => 'Nicht einteilbar', 'detail' => 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.'];
+            return ['state' => 'blocked', 'label' => 'Nicht einteilbar', 'detail' => self::UNASSIGNABLE_PERSON_MESSAGE];
         }
 
         $eligible = $choices->where('eligible', true)->count();

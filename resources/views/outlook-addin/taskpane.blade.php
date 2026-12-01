@@ -312,16 +312,17 @@
                 </section>
 
                 @if ($accountSettingsMode)
-                {{-- Bleibt verborgen, bis der Server den App-Zustand liefert; sperrt keine andere Einstellung. --}}
                 <section class="settings-card desktop-client" data-outlook-desktop-client data-state="hidden" aria-labelledby="outlook-desktop-client-heading" aria-busy="false" hidden>
                     <div class="settings-section-heading"><h2 id="outlook-desktop-client-heading">RailTime-App auf diesem PC</h2></div>
                     <p class="desktop-client-status" data-desktop-client-status role="status" aria-live="polite" aria-atomic="true"></p>
                     <p class="desktop-client-running" data-desktop-client-running hidden></p>
                     <div class="desktop-client-actions">
-                        <a class="app-link" data-desktop-client-install target="_blank" rel="noopener noreferrer" hidden>RailTime-App installieren ↗</a>
+                        <a class="app-link" data-desktop-client-install target="_blank" rel="noopener noreferrer" aria-describedby="outlook-desktop-client-install-help" hidden>Windows-Setup herunterladen ↗</a>
                         <button type="button" class="glass-button" data-desktop-client-pair hidden>Diesen PC koppeln</button>
+                        <button type="button" class="app-link link-button" data-desktop-client-refresh hidden>App-Status prüfen</button>
                         <button type="button" class="app-link link-button" data-desktop-client-forget hidden>Kopplung auf diesem PC vergessen</button>
                     </div>
+                    <p id="outlook-desktop-client-install-help" class="settings-note" data-desktop-client-install-help hidden>Öffne nach dem Download das Windows-Setup. Richte die App mit dem IT-Code ein und prüfe anschließend den Status.</p>
                     <div class="desktop-client-pending" data-desktop-client-pending hidden>
                         <a class="app-link" data-desktop-client-confirm target="_blank" rel="noopener noreferrer" aria-describedby="outlook-desktop-client-validity">In der RailTime-App bestätigen ↗</a>
                         <p id="outlook-desktop-client-validity" class="settings-note">Gilt 2 Minuten.</p>

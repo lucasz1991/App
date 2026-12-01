@@ -15,9 +15,9 @@ const MAX_POLL_FAILURES = 3;
 const fail = code => Object.assign(new Error(code), { code });
 
 const TEXT = Object.freeze({
-    install: 'Die RailTime-App ist auf keinem deiner PCs eingerichtet.',
-    pair: 'Die RailTime-App ist auf einem deiner PCs eingerichtet. Ist es dieser PC, kannst du ihn einmalig koppeln.',
-    pairUnavailable: 'Die RailTime-App ist auf einem deiner PCs eingerichtet.',
+    install: 'Für dein Konto ist noch keine RailTime-App eingerichtet.',
+    pair: 'Ist die RailTime-App auf diesem PC bereits eingerichtet? Dann kannst du ihn koppeln.',
+    pairUnavailable: 'Für dein Konto ist eine RailTime-App eingerichtet. Die Kopplung ist derzeit nicht verfügbar.',
     pairing: 'Bestätige die Kopplung in der RailTime-App auf diesem PC.',
     running: 'App läuft',
     stopped: 'App ist gerade nicht gestartet',
@@ -211,7 +211,7 @@ function pollFailureIsFinal(error) {
     return status >= 400 && status < 500 && ![408, 429].includes(status);
 }
 
-export function bindDesktopClientView(root, { session, installUrl = null, now = () => Date.now(),
+export function bindDesktopClientView(root, { session, installUrl = null, openBrowserWindow, now = () => Date.now(),
     schedule = (callback, delay) => setTimeout(callback, delay), cancel = handle => clearTimeout(handle) } = {}) {
     const region = root?.querySelector?.('[data-outlook-desktop-client]');
     if (!region || !session) return Object.freeze({ refresh: async () => {}, destroy() {}, state: () => 'hidden' });
@@ -220,12 +220,15 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
     const status = part('status');
     const running = part('running');
     const install = part('install');
+    const installHelp = part('install-help');
+    const refreshButton = part('refresh');
     const pair = part('pair');
     const pending = part('pending');
     const confirm = part('confirm');
     const forget = part('forget');
     const feedback = part('feedback');
-    const fallbackInstallUrl = httpsUrl(installUrl);
+    const installHref = httpsUrl(installUrl);
+    if (install && installHref) install.href = installHref;
 
     let snapshot = null;
     let pairing = null;
@@ -249,21 +252,23 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
         if (doc?.activeElement === from && to && !to.hidden) to.focus?.();
     };
     const render = () => {
-        view = pairing ? 'pairing' : !snapshot ? (loadNotice || pairNotice ? 'error' : 'hidden')
+        view = pairing ? 'pairing' : !snapshot ? (loadNotice || pairNotice ? 'error' : 'setup')
             : snapshot.thisPc === 'paired' ? 'paired' : snapshot.account === 'none' ? 'install' : 'pair';
-        region.hidden = view === 'hidden';
+        region.hidden = false;
         region.dataset.state = view;
         region.setAttribute('aria-busy', busy || polling ? 'true' : 'false');
         setText(status, view === 'install' ? TEXT.install
             : view === 'pair' ? (snapshot.pairingAvailable ? TEXT.pair : TEXT.pairUnavailable)
-                : view === 'paired' ? `Dieser PC ist gekoppelt: ${snapshot.deviceName || 'Name nicht bekannt'}`
+                : view === 'paired' ? `${snapshot.deviceName || 'Dieser PC'} ist mit Outlook gekoppelt.`
                     : view === 'pairing' ? TEXT.pairing : '');
         setText(running, view === 'paired' ? (snapshot.running ? TEXT.running : TEXT.stopped) : '');
         setHidden(running, view !== 'paired');
-        const installHref = snapshot?.installUrl || fallbackInstallUrl;
-        if (install) {
-            if (installHref) install.href = installHref;
-            install.hidden = view !== 'install' || !installHref;
+        const showInstall = Boolean(installHref) && view !== 'paired' && view !== 'pairing';
+        setHidden(install, !showInstall);
+        setHidden(installHelp, !showInstall);
+        if (refreshButton) {
+            refreshButton.hidden = view === 'pairing';
+            refreshButton.disabled = busy;
         }
         if (pair) {
             pair.hidden = view !== 'pair' || !snapshot?.pairingAvailable;
@@ -283,14 +288,14 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
         timer = null;
     };
 
-    const refresh = async () => {
+    const refresh = async (allowPopup = false) => {
         if (destroyed || busy || pairing) return;
         busy = true;
         render();
         try {
-            snapshot = await session.load(false);
+            snapshot = await session.load(allowPopup);
             loadNotice = '';
-            if (snapshot.thisPc === 'paired') pairNotice = '';
+            if (snapshot.thisPc === 'paired' || allowPopup) pairNotice = '';
         } catch (error) {
             if (/MAILBOX/.test(String(error?.code || ''))) snapshot = null;
             loadNotice = snapshot ? TEXT.refreshFailed : TEXT.loadFailed;
@@ -376,6 +381,18 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
     };
     doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
+    const onInstallClick = event => {
+        if (destroyed || install.hidden || event.defaultPrevented) return;
+        try {
+            if (openBrowserWindow?.(installHref)) event.preventDefault();
+        } catch { /* Der Link bleibt als Browser-Ersatz verwendbar. */ }
+    };
+    const onRefreshClick = () => {
+        if (!refreshButton.hidden) refresh(true);
+    };
+    install?.addEventListener('click', onInstallClick);
+    refreshButton?.addEventListener('click', onRefreshClick);
+
     pair?.addEventListener('click', async () => {
         if (pair.disabled || pair.hidden || busy || pairing || destroyed) return;
         const hadFocus = doc?.activeElement === pair;
@@ -426,6 +443,8 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
             cancelPoll();
             pairing = null;
             doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+            install?.removeEventListener('click', onInstallClick);
+            refreshButton?.removeEventListener('click', onRefreshClick);
         },
     });
 }
@@ -434,12 +453,15 @@ export function bindDesktopClientView(root, { session, installUrl = null, now = 
  * Verdrahtet Sitzung, Speicher und Ansicht. Fehlt eine Adresse oder läuft Outlook mobil,
  * bleibt der Bereich verborgen und es wird nichts angefragt.
  */
-export function startDesktopClientArea(root, { endpoints, installUrl, readMailbox, authenticate, request,
+export function startDesktopClientArea(root, { endpoints, installUrl, openBrowserWindow, readMailbox, authenticate, request,
     isMobileHost = () => false, storage = () => globalThis.localStorage, now, schedule, cancel } = {}) {
     const region = root?.querySelector?.('[data-outlook-desktop-client]');
     if (!region) return null;
     region.hidden = true;
-    if (!httpsUrl(endpoints?.state) || !httpsUrl(endpoints?.pairings) || !httpsUrl(installUrl)) return null;
+    const stateUrl = httpsUrl(endpoints?.state);
+    const installHref = httpsUrl(installUrl);
+    if (!stateUrl || !httpsUrl(endpoints?.pairings) || !installHref
+        || new URL(installHref).origin !== new URL(stateUrl).origin) return null;
     try {
         if (isMobileHost()) return null;
     } catch {
@@ -447,6 +469,6 @@ export function startDesktopClientArea(root, { endpoints, installUrl, readMailbo
     }
     const session = createDesktopClientSession({ readMailbox, authenticate, request, endpoints,
         store: createDesktopPairingStore(storage), ...(now ? { now } : {}) });
-    return bindDesktopClientView(root, { session, installUrl, ...(now ? { now } : {}),
+    return bindDesktopClientView(root, { session, installUrl: installHref, openBrowserWindow, ...(now ? { now } : {}),
         ...(schedule ? { schedule } : {}), ...(cancel ? { cancel } : {}) });
 }

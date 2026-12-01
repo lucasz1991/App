@@ -302,11 +302,11 @@ export function timelinePlanning(ownerId = null) {
                             // Keep old/empty results hidden until the new markup is applied.
                             await new Promise((resolve) => this.$nextTick(resolve));
                             if (job.version === this.requestVersion && this.plannerVisible && !this.disposed) {
-                                this.plannerLoading = false;
                                 if (opened === false) {
-                                    this.plannerError = 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.';
+                                    this.closePlanner();
                                     continue;
                                 }
+                                this.plannerLoading = false;
                                 this.plannerReady = true;
                                 this.$nextTick(() => this.$dispatch('rt-anchor-dropdown-focus', { id: this.panelId() }));
                             }

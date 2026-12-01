@@ -93,6 +93,12 @@ class OperationsPlanningAssistanceTest extends TestCase
         $this->assertSame('confirmed', $assignment->fresh()->status->value);
         Livewire::actingAs($this->admin)->test(ShiftManagement::class)->set('attentionFilter', 'conflicts')
             ->assertViewHas('shifts', fn ($items) => $items->count() === 1 && $items->first()->planning_conflict_count === 1);
+        Livewire::actingAs($this->admin)->test(ShiftManagement::class)->call('setView', 'orders')
+            ->assertViewHas('shifts', fn ($items) => $items->count() === 1
+                && ! array_key_exists('planning_conflict_count', $items->first()->getAttributes()))
+            ->set('attentionFilter', 'conflicts')
+            ->assertViewHas('serviceGroups', fn ($groups) => $groups->total() === 1
+                && $groups->first()['items']->first()->planning_conflict_count === 1);
         $this->expectException(ValidationException::class);
         app(WorkTimeService::class)->start($assignment->id, $assignment->plan_revision, (string) Str::uuid(), $this->employee);
     }

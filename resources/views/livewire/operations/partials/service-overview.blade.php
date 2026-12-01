@@ -22,7 +22,7 @@
     <x-operations.service-table :items="$serviceItems" sort-action="sortServices" :sort-by="$serviceSortBy" :sort-dir="$serviceSortDir" :selected-items="[$selectedServiceId]" :bulk-selected-items="$selectedServiceRows" bulk-selection-action="toggleServiceSelection" selection-action="openServiceDetails" detail-action="openServiceDetails" table-key="service-overview" data-table-pagination-key="service-overview" label="Leistungen im gewählten Zeitraum" empty="Keine Leistungen für diese Filter im gewählten Zeitraum gefunden." />
     <x-operations.panel :id="'service-detail-panel-'.$this->getId()" label="Leistungsdetails" show-expression="panelVisible">
         <x-operations.service-detail-shell :owner-id="$this->getId()">
-                @if($selectedServiceId && $orderGroups->has($selectedServiceId))
+                @if($selectedServiceMatchesFilters)
                     <livewire:operations.orders :initial-order-id="$selectedServiceId" :customer-id="$customerFilter !== 'all' ? (int) $customerFilter : null" :consolidated="true" :detail-only="true" :embedded-detail="true" :key="'service-detail-'.$selectedServiceId.'-'.$serviceDetailVersion" />
                 @endif
         </x-operations.service-detail-shell>

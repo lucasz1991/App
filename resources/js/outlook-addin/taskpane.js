@@ -2373,6 +2373,12 @@ function startDesktopClient() {
         desktopClientArea = startDesktopClientArea(document, {
             endpoints: { state: currentConfig?.endpoints.desktopClient, pairings: currentConfig?.endpoints.desktopClientPairings },
             installUrl: currentConfig?.urls.desktopClientInstall,
+            openBrowserWindow: url => {
+                const ui = globalThis.Office?.context?.ui;
+                if (typeof ui?.openBrowserWindow !== 'function') return false;
+                ui.openBrowserWindow(url);
+                return true;
+            },
             isMobileHost: () => isMobileComposeHost(globalThis.Office) || !isWindowsDesktopHost(),
             storage: () => globalThis.localStorage,
             readMailbox: mailboxAddress,
@@ -2407,6 +2413,7 @@ async function initializeAccountSettings() {
     renderAccountSettings('working', 'Die sichere Kontoverbindung wird geprüft …');
     try {
         currentConfig = await loadConfig();
+        startDesktopClient();
         if (!currentConfig.endpoints.accountPreferences) throw codedError('CONFIG_ACCOUNT_PREFERENCES_URL_INVALID');
         const profileLink = document.querySelector('[data-outlook-profile-settings]');
         if (profileLink && currentConfig.urls.profileSettings) profileLink.href = currentConfig.urls.profileSettings;
@@ -2416,7 +2423,6 @@ async function initializeAccountSettings() {
             request: options => fetchJson(currentConfig.endpoints.accountPreferences, options, API_TIMEOUT_MS),
         });
         configureAccountOptions();
-        startDesktopClient();
     } catch (error) { accountSettingsFailure(error); }
     finally { accountSettingsBusy = false; renderAccountSettings(); }
     if (!accountPreferencesSession) return;

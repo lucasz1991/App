@@ -55,7 +55,7 @@ final class OutlookDesktopPairingService
         $running = $clients->contains(fn (DeviceDesktopClient $client) => $this->running($client));
         $state = ['schema' => 1, 'account' => $clients->isEmpty() ? 'none' : ($running ? 'running' : 'installed'),
             'thisPc' => 'unknown', 'deviceName' => null, 'running' => false,
-            'installUrl' => $this->publicUrl('/railtime-app'), 'pairingAvailable' => $clients->isNotEmpty()];
+            'installUrl' => $this->publicUrl(route('desktop-app.download', absolute: false)), 'pairingAvailable' => $clients->isNotEmpty()];
 
         if (! is_string($key) || ! preg_match(self::KEY_PATTERN, $key)) {
             return $state;

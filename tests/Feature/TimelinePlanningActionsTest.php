@@ -625,6 +625,7 @@ class TimelinePlanningActionsTest extends TestCase
         $timeline->call('previewCell', $this->anna->id, '2027-05-13')->assertOk()
             ->assertReturned(fn ($result) => $result['label'] === 'Nicht einteilbar')
             ->call('openCell', $this->anna->id, '2027-05-13')->assertOk()->assertReturned(false)
+            ->assertDispatched('swal:toast', type: 'warning', text: 'Die Person ist aktuell nicht für neue Zuteilungen verfügbar.')
             ->assertSet('assignmentOpen', false)->assertSee('Offener Donnerstag');
 
         $xpath = $this->timelineXPath($timeline);

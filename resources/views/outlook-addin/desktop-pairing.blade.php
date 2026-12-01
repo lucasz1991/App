@@ -35,7 +35,7 @@
             <li>Zurück in Outlook: die Kopplung erscheint von selbst.</li>
         </ol>
         <a class="action" href="{{ $appLink }}" data-app-link>RailTime-App öffnen</a>
-        <p><a class="secondary" href="{{ $installUrl }}">Die App ist auf diesem PC noch nicht installiert?</a></p>
+        <p><a class="secondary" href="{{ $installUrl }}">Windows-Setup herunterladen</a>. Prüfe nach der Einrichtung den App-Status in Outlook.</p>
         <script nonce="{{ $cspNonce }}">
             // Einmal von selbst versuchen; der Knopf bleibt für Browser, die eine Nutzeraktion verlangen.
             window.addEventListener('load', function () {
@@ -46,7 +46,7 @@
     @else
         <h1>Diese Kopplung ist abgelaufen</h1>
         <p>Eine Kopplungsanfrage gilt zwei Minuten. Bitte in Outlook unter „RailTime-Einstellungen“ erneut „Diesen PC koppeln“ wählen.</p>
-        <p><a class="secondary" href="{{ $installUrl }}">RailTime-App installieren</a></p>
+        <p><a class="secondary" href="{{ $installUrl }}">Windows-Setup herunterladen</a></p>
     @endif
 </main>
 </body>
