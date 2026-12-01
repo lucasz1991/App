@@ -1,4 +1,18 @@
 /* Native clock and duty actions, compact only in the workday overview. */
+.rt-clock-access { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; width: 100%; }
+.rt-clock-access__summary { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; text-align: left; }
+.rt-clock-access__summary > i { flex: 0 0 auto; color: var(--personal-signal); font-size: 20px; }
+.rt-clock-access__summary > span { display: grid; gap: 2px; min-width: 0; }
+.rt-clock-access__summary strong { font-size: 14px; line-height: 1.4; font-weight: 650; }
+.rt-clock-access__summary span span, .rt-clock-access__summary small { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; color: var(--personal-muted); }
+.rt-clock-access__summary:focus-visible { outline: 2px solid var(--personal-signal); outline-offset: 3px; border-radius: 6px; }
+.rt-clock-access > .rt-ui-button { min-height: 44px; white-space: normal; }
+.rt-modal-frame:has([data-employee-clock-body]) .rt-clock-more__menu { position: static; min-width: 0; max-width: 100%; margin-top: 6px; }
+@media (max-width: 767.98px) {
+    .rt-clock-access { gap: 8px; }
+    .rt-clock-access__summary { gap: 8px; }
+    .rt-clock-access > .rt-ui-button { max-width: 132px; padding-inline: 10px; font-size: 12px; }
+}
 .rt-workday-actions {
     display: grid;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);

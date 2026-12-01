@@ -142,6 +142,8 @@ Homestead.json
 !/tests/Unit/Support/Mail/EmailEditingPolicyTest.php
 !/tests/Frontend/
 /tests/Frontend/*
+!/tests/Frontend/viewport-pager.test.js
+!/tests/Frontend/employee-form-steps.test.js
 !/tests/Frontend/mobile-sidebar-swipe.test.js
 !/tests/Frontend/sidebar-active-menu.test.js
 !/tests/Frontend/call-recording-gate.test.js

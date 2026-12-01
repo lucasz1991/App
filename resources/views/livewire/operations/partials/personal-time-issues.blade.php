@@ -41,4 +41,6 @@
                     </div>
                 @endforeach
             </section>
+        @else
+            <div class="rt-time-review__empty"><i class="far fa-check" aria-hidden="true"></i><h3>Keine offenen Zeitmeldungen</h3><p>Für diesen Zeitraum ist alles erledigt.</p></div>
         @endif

@@ -5,7 +5,7 @@
 @if($manualAssignments->isNotEmpty())
     <x-operations.modal wire:model="manualOpen" title="Dienstzeit nachtragen">
         <form id="{{ $manualFormId }}" wire:key="{{ $manualFormId }}" wire:submit="saveManual" class="ops-form rt-personal-form rt-employee-form rt-employee-form--steps" data-employee-form data-employee-steps
-            x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="revealInvalid($event.target)">
+            x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="onInvalid($event)">
             <x-operations.form-steps :labels="['Dienst', 'Zeitraum', 'Prüfen']" />
             <section class="rt-employee-form__step ops-full" data-form-step="0" x-show.important="step === 0">
             <h3 data-step-heading tabindex="-1">Welchen Dienst trägst du nach?</h3>
@@ -26,7 +26,7 @@
 @endif
 <x-operations.modal wire:model="correctionOpen" title="Zeit korrigieren">
     <form id="{{ $correctionFormId }}" wire:key="{{ $correctionFormId }}" wire:submit="correct" class="ops-form rt-personal-form rt-employee-form rt-employee-form--steps" data-employee-form data-employee-steps
-        x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="revealInvalid($event.target)">
+        x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="onInvalid($event)">
         <x-operations.form-steps :labels="['Zeitraum', 'Grund', 'Prüfen']" />
         <section class="rt-employee-form__step ops-full" data-form-step="0" x-show.important="step === 0">
         <h3 data-step-heading tabindex="-1">Welche Zeiten sind richtig?</h3>

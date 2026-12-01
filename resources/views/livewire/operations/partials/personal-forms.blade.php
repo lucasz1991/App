@@ -31,7 +31,7 @@
     @php($absenceFormId = 'employee-absence-'.$this->getId())
     <x-operations.modal wire:model="absenceOpen" :title="($absence['kind'] ?? 'vacation') === 'vacation' ? 'Urlaub beantragen' : 'Abwesenheit beantragen'">
         <form id="{{ $absenceFormId }}" wire:key="{{ $absenceFormId }}" wire:submit="requestAbsence" class="ops-form rt-personal-form rt-employee-form rt-employee-form--steps" data-employee-form data-employee-steps
-            x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="revealInvalid($event.target)">
+            x-data="rtEmployeeFormSteps()" x-on:employee-form-navigate.window="navigate($event)" x-on:submit.capture="submit($event)" x-on:keydown.enter.capture="implicitSubmit($event)" x-on:invalid.capture="onInvalid($event)">
             <x-operations.form-steps />
             <section class="rt-employee-form__step ops-full" data-form-step="0" x-show.important="step === 0">
                 <h3 data-step-heading tabindex="-1">{{ ($absence['kind'] ?? 'vacation') === 'vacation' ? 'Wann möchtest du frei haben?' : 'Wann bist du abwesend?' }}</h3>
@@ -41,7 +41,7 @@
                 </div>
                 @if($absenceWholeDays)
                     <div data-review-label="Zeitraum · letzter Tag einschließlich">
-                        <x-ui.forms.date-range-picker :inline="true" from-model="absenceFirstDay" until-model="absenceLastDay" :from="$absenceFirstDay" :until="$absenceLastDay" from-label="Von" until-label="Bis einschließlich" :preset-keys="[]" />
+                        <x-ui.forms.date-range-picker :inline="true" :required="true" from-model="absenceFirstDay" until-model="absenceLastDay" :from="$absenceFirstDay" :until="$absenceLastDay" from-label="Von" until-label="Bis einschließlich" :preset-keys="[]" />
                         <x-ui.forms.input-error for="absenceFirstDay" /><x-ui.forms.input-error for="absenceLastDay" />
                     </div>
                     <p class="rt-employee-form__hint">Der letzte gewählte Tag gehört vollständig zum Antrag.</p>

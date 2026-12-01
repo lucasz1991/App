@@ -25,15 +25,18 @@ export function employeeFormSteps({ steps = 3 } = {}) {
         step: 0,
         steps: Math.max(2, Math.min(5, Number(steps) || 3)),
         reviewRows: [],
+        clientValidation: '',
         awaitingValidation: false,
         _observer: null,
         _frame: null,
+        _invalidControl: null,
         init() {
             this.$el.dataset.formStepsReady = 'true';
             this.$nextTick(() => { this.openErrors(false); this.emit(); });
             this.$watch('show', value => {
                 if (!value) return;
                 this.awaitingValidation = false;
+                this.clientValidation = '';
                 this.step = 0;
                 this.$nextTick(() => { this.openErrors(false); this.emit(); });
             });
@@ -61,6 +64,7 @@ export function employeeFormSteps({ steps = 3 } = {}) {
         },
         panels() { return [...this.$el.querySelectorAll('[data-form-step]')]; },
         select(index, focus = true) {
+            this.clientValidation = '';
             this.step = Math.max(0, Math.min(this.steps - 1, Number(index) || 0));
             if (this.step === this.steps - 1) this.collectReview();
             this.emit();
@@ -120,9 +124,28 @@ export function employeeFormSteps({ steps = 3 } = {}) {
             if (detail) detail.open = true;
             this.$nextTick(() => control.focus?.({ preventScroll: false }));
         },
+        onInvalid(event) {
+            // Browsers report every invalid form control in one batch; reveal its first field.
+            // Cancel immediate browser focus: the field may still be hidden until Alpine's next tick.
+            event.preventDefault?.();
+            if (this._invalidControl) return;
+            this._invalidControl = event.target;
+            this.revealInvalid(event.target);
+            this.clientValidation = event.target.validationMessage || 'Bitte fülle die markierte Angabe vollständig aus.';
+            queueMicrotask(() => { this._invalidControl = null; });
+        },
         openErrors(focus = true) {
             const first = this.panels().find(panel => panel.querySelector('[aria-invalid="true"], [role="alert"]'));
-            if (!first) return;
+            if (!first) {
+                const feedback = this.$el.closest('.rt-modal-content')?.querySelector('[role="alert"]');
+                if (!this.awaitingValidation || !feedback) return;
+                this.awaitingValidation = false;
+                if (focus) this.$nextTick(() => {
+                    feedback.setAttribute('tabindex', '-1');
+                    feedback.focus({ preventScroll: false });
+                });
+                return;
+            }
             this.awaitingValidation = false;
             const control = first.querySelector('[aria-invalid="true"]')
                 || first.querySelector(controls);

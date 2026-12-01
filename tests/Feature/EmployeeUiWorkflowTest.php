@@ -206,6 +206,41 @@ class EmployeeUiWorkflowTest extends TestCase
         $ui->call('$refresh')->assertViewHas('clockDuty', null);
     }
 
+    public function test_period_dialog_opens_from_active_range_and_cancel_discards_only_its_draft(): void
+    {
+        $this->timeEntry('Bestehende Zeitmeldung', '2026-11-04', 'completed');
+        $ui = Livewire::actingAs($this->employee)->test(MyWork::class, ['initialTab' => 'time'])
+            ->call('openTimePeriod')->assertSet('timePeriodOpen', true)
+            ->assertSet('timePeriod.from', '2026-11-01')->assertSet('timePeriod.until', '2026-11-06');
+        $ui->set('timePeriod.from', '2026-10-01')->set('timePeriod.until', '')
+            ->call('applyTimePeriod')->assertHasErrors('timePeriod.until')
+            ->assertSet('timePeriodOpen', true)->assertSet('timeFrom', '2026-11-01')
+            ->call('cancelTimePeriod')->assertHasNoErrors(['timePeriod.from', 'timePeriod.until'])
+            ->assertSet('timePeriod.from', '2026-11-01')->assertSet('timePeriod.until', '2026-11-06')
+            ->assertDispatched('personal-time-period-applied')
+            ->assertViewHas('times', fn ($rows) => $rows->total() === 1);
+        $this->assertDatabaseCount('work_time_entries', 1);
+    }
+
+    public function test_request_pager_keeps_native_server_pages_and_owner_scope(): void
+    {
+        foreach (range(1, 10) as $number) {
+            $this->assignment('requested', 'Anfrage '.$number, '2026-12-10 08:00');
+        }
+        $other = User::factory()->create(['role' => 'staff', 'status' => true]);
+        $this->assignment('requested', 'Fremde Anfrage', '2026-12-10 08:00', $other);
+        $ui = Livewire::actingAs($this->employee)->test(MyWork::class, ['initialTab' => 'requests'])
+            ->call('showRequestFilter', 'open')
+            ->assertViewHas('requestRows', fn ($rows) => $rows->total() === 10 && $rows->count() === 8 && $rows->currentPage() === 1)
+            ->assertDontSee('Fremde Anfrage');
+        $paginator = $ui->viewData('requestRows');
+        $ui->call('setPage', 2, $paginator->getPageName())
+            ->assertViewHas('requestRows', fn ($rows) => $rows->total() === 10 && $rows->count() === 2 && $rows->currentPage() === 2)
+            ->assertDontSee('Fremde Anfrage');
+        $this->assertDatabaseCount('shift_assignments', 11);
+        $this->assertDatabaseCount('work_time_entries', 0);
+    }
+
     private function timeEntry(string $title, string $date, string $status): WorkTimeEntry
     {
         return WorkTimeEntry::create([

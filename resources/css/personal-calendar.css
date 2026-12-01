@@ -149,6 +149,11 @@ html.dark .rt-personal-calendar {
 .rt-pcal-all-day-event { min-width: 0; min-height: 28px; padding: 3px; border: 0; border-radius: 4px; background: var(--pcal-event-soft); color: var(--pcal-event); font-size: 10px; text-align: left; }
 .rt-pcal-all-day-event > span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 [data-calendar-view="list"] .rt-pcal-agenda { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+@media (min-width: 768px) {
+    /* A fixed data budget keeps the nested flex pager visible beside the raster. */
+    .rt-pcal-day-detail .rt-pcal-agenda-day { height: clamp(360px, calc(100dvh - 240px), 580px); min-height: 360px; }
+    .rt-pcal-agenda--list { height: clamp(360px, calc(100dvh - 200px), 640px); min-height: 360px; }
+}
 @media (max-width: 1100px) {
     .rt-pcal-toolbar { grid-template-columns: minmax(0, 1fr) 144px; }
     .rt-personal-calendar .rt-pcal-views { grid-column: 1 / -1; }

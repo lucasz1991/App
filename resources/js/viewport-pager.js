@@ -41,9 +41,11 @@ export function viewportPager(config = {}) {
             this._frame = requestAnimationFrame(() => { this._frame = null; if (!this._destroyed) this.refresh(); });
         },
         refresh() {
+            if (this._destroyed) return;
             const viewport = this.$refs.viewport;
             if (!viewport || viewport.clientHeight < 1) return;
             const nodes = this.nodes();
+            const focusedIndex = nodes.findIndex(node => node.contains(document.activeElement));
             const available = viewport.clientHeight;
             const hidden = nodes.map(node => node.hidden);
             nodes.forEach(node => { node.hidden = false; });
@@ -72,13 +74,14 @@ export function viewportPager(config = {}) {
             }
             this._signature = signature;
             this.paint();
+            if (focusedIndex >= 0 && nodes[focusedIndex].hidden) this.focusFirst();
         },
-        window() { return pageWindow({ loaded: this.loaded, ...this.meta, localPage: this.page, rows: this.pageSize }); },
+        range() { return pageWindow({ loaded: this.loaded, ...this.meta, localPage: this.page, rows: this.pageSize }); },
         paint() {
-            const state = this.window(); this.page = state.localPage;
+            const state = this.range(); this.page = state.localPage;
             this.nodes().forEach((node, index) => { node.hidden = index < state.offset || index >= state.offset + this.pageSize; });
         },
-        caption() { const state = this.window(); return `${state.first}–${state.last} von ${state.total}`; },
+        caption() { const state = this.range(); return `${state.first}–${state.last} von ${state.total}`; },
         focusFirst() {
             this.$nextTick(() => {
                 if (this._destroyed) return;
@@ -88,14 +91,15 @@ export function viewportPager(config = {}) {
             });
         },
         async turn(direction) {
-            if (this.pending || (direction < 0 ? !this.window().previous : !this.window().next)) return;
+            if (this._destroyed || this.pending || (direction < 0 ? !this.range().previous : !this.range().next)) return;
             this.error = '';
             const local = this.page + direction;
-            if (local >= 0 && local < this.window().pages) { this.page = local; this.paint(); this.focusFirst(); return; }
+            if (local >= 0 && local < this.range().pages) { this.page = local; this.paint(); this.focusFirst(); return; }
             if (!config.pageName || !this.$wire) return;
             this.pending = true; this._serverDirection = direction;
             try {
                 await this.$wire.setPage(this.meta.serverPage + direction, config.pageName);
+                if (this._destroyed) return;
                 this.refresh(); this.focusFirst();
             } catch {
                 this._serverDirection = 0; this.error = 'Die Seite konnte nicht geladen werden. Bitte erneut versuchen.';

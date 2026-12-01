@@ -13,6 +13,9 @@
 @endphp
 @if($actionDuty || $workTimeReady || $activeTime)
     <section class="rt-workday-actions" aria-label="Dienst und Arbeitszeit" data-workday-actions>
+        @if($workTimeReady)
+            @include('livewire.operations.partials.personal-clock-access', ['upcomingClockDuty' => $actionDuty])
+        @else
         @if($actionDuty && (!$workTimeReady || ! $clockOffers->contains('id', $actionDuty->id)))
             <div class="rt-workday-actions__duty">
                 <div class="rt-workday-actions__summary">
@@ -32,6 +35,7 @@
             <div class="rt-workday-actions__clock">
                 @include('livewire.operations.partials.personal-clock', ['compactMobileClock' => false, 'compactActionClock' => true])
             </div>
+        @endif
         @endif
     </section>
 @endif

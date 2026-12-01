@@ -81,6 +81,7 @@
     .rt-time-review__period-trigger { flex: 1 1 auto; justify-content: flex-start; }
     .rt-time-review__issues-trigger { flex: 0 0 auto; }
     .rt-time-review #personal-time-clock { flex: 0 0 auto; max-height: 32dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .rt-time-review > .rt-capture-review { flex: 0 0 auto; max-height: 24dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .rt-time-entry { gap: 6px; padding-block: 10px; }
     .rt-time-entry__main h3 { font-size: 14px; }
     .rt-time-entry__meta { margin-top: 2px; font-size: 12px; line-height: 1.45; }
