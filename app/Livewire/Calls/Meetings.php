@@ -76,13 +76,14 @@ class Meetings extends Component
     {
         abort_unless(auth()->user()->isAdmin() || auth()->user()->hasRbacPermission('calls.start'), 403);
         $this->resetValidation();
-        $this->reset(['name', 'participantIds', 'participantSearch', 'selectedMeetingId']);
+        $this->reset(['name', 'video', 'participantIds', 'participantSearch', 'selectedMeetingId']);
         $this->formMode = $mode === 'instant' ? 'instant' : 'plan';
-        if (! in_array($this->timezone, timezone_identifiers_list(\DateTimeZone::ALL_WITH_BC), true)) {
+        if (! in_array($this->timezone, timezone_identifiers_list(), true)) {
             $this->reset('timezone');
         }
-        $this->startsAt = now()->addHour()->setTimezone($this->timezone)->format('Y-m-d\TH:i');
-        $this->endsAt = now()->addHours(2)->setTimezone($this->timezone)->format('Y-m-d\TH:i');
+        $start = now($this->timezone)->addHour();
+        $this->startsAt = $start->format('Y-m-d\TH:i');
+        $this->endsAt = $start->copy()->addHour()->format('Y-m-d\TH:i');
         $this->pane = 'form';
     }
 
@@ -91,6 +92,19 @@ class Meetings extends Component
         $this->pane = 'list';
         $this->selectedMeetingId = null;
         $this->resetValidation();
+    }
+
+    public function cancelForm(): void
+    {
+        $this->dispatch('meeting-form-closed', mode: $this->formMode);
+        if ($this->formMode === 'edit' && $this->selectedMeetingId) {
+            $this->resetValidation();
+            $this->pane = 'details';
+
+            return;
+        }
+
+        $this->showList();
     }
 
     /** Read-only: details never accept an invitation or join media. */
@@ -103,6 +117,7 @@ class Meetings extends Component
 
     public function savePlan(MeetingPlanningService $meetings): void
     {
+        $this->name = trim($this->name);
         if ($this->formMode === 'edit' && $this->selectedMeetingId) {
             $meetings->reschedule(CommunicationMeeting::findOrFail($this->selectedMeetingId), auth()->user(), [
                 'title' => $this->name, 'starts_at' => $this->startsAt, 'ends_at' => $this->endsAt,
@@ -128,6 +143,7 @@ class Meetings extends Component
             && (auth()->user()->isAdmin() || auth()->user()->hasRbacPermission('calls.start')), 403);
         abort_unless($meeting->status === 'scheduled', 410);
         abort_if($meeting->sessions()->whereIn('status', ['pending', 'active'])->exists(), 409);
+        $this->resetValidation();
         $this->selectedMeetingId = $meeting->id;
         $this->name = $meeting->title;
         $this->timezone = $meeting->timezone;
@@ -140,6 +156,7 @@ class Meetings extends Component
 
     public function createMeeting()
     {
+        $this->name = trim($this->name);
         $this->validate(['name' => ['required', 'string', 'min:3', 'max:80']]);
         try {
             $room = app(MeetingPlanningService::class)->startInstant(auth()->user(), $this->name, $this->video);
@@ -197,6 +214,9 @@ class Meetings extends Component
         if (in_array($property, ['startsAt', 'endsAt', 'timezone'], true)) {
             $this->resetValidation(['starts_at', 'ends_at', 'timezone']);
         }
+        if ($property === 'participantIds') {
+            $this->resetValidation('participant_ids');
+        }
     }
 
     public function render()
@@ -222,10 +242,21 @@ class Meetings extends Component
             ->when($this->filter === 'past', fn ($query) => $query->where(fn ($past) => $past->where('ends_at', '<', now('UTC'))->orWhere('status', 'cancelled'))
                 ->whereDoesntHave('sessions', fn ($room) => $room->whereIn('status', ['pending', 'active'])))
             ->orderByDesc('id')->paginate(20, ['*'], 'meetingsPage') : null;
-        $candidates = $ready && $this->pane === 'form' && $this->formMode === 'plan'
-            ? User::query()->where('status', true)->where('id', '!=', $user->id)
-                ->when(trim($this->participantSearch) !== '', fn ($query) => $query->where('name', 'like', '%'.trim($this->participantSearch).'%'))
-                ->orderBy('name')->limit(40)->get()->filter(fn (User $candidate) => $candidate->isAdmin() || $candidate->hasRbacPermission('calls.join')) : collect();
+        $candidates = $selectedPeople = collect();
+        $selectionIds = [];
+        if ($ready && $this->pane === 'form' && $this->formMode === 'plan') {
+            $people = User::query()->where('status', true)->where('id', '!=', $user->id)->orderBy('name')->orderBy('id');
+            $canJoin = fn (User $person) => $person->isAdmin() || $person->hasRbacPermission('calls.join');
+            $selectionIds = array_unique(array_filter($this->participantIds, fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id))));
+            if ($selectionIds) {
+                $selectedPeople = (clone $people)->whereIntegerInRaw('id', $selectionIds)->get()->filter($canJoin)->keyBy('id');
+            }
+            $query = trim($this->participantSearch);
+            if ($query !== '') {
+                $candidates = $people->where('name', 'like', '%'.$query.'%')->whereIntegerNotInRaw('id', $selectionIds)
+                    ->lazy(40)->filter($canJoin)->take(8)->collect();
+            }
+        }
         $duration = null;
         $timeErrors = [];
         if ($this->pane === 'form' && $this->formMode !== 'instant' && $this->startsAt !== '' && $this->endsAt !== '' && $this->timezone !== '') {
@@ -239,7 +270,8 @@ class Meetings extends Component
 
         return view('livewire.calls.meetings', [
             'live' => $live, 'duration' => $duration, 'timeErrors' => $timeErrors,
-            'planningReady' => $ready, 'plans' => $plans, 'selectedMeeting' => $selected, 'candidates' => $candidates,
+            'planningReady' => $ready, 'plans' => $plans, 'selectedMeeting' => $selected,
+            'candidates' => $candidates, 'selectedPeople' => $selectedPeople, 'selectionIds' => $selectionIds,
             'canStart' => $user->isAdmin() || $user->hasRbacPermission('calls.start'),
         ]);
     }

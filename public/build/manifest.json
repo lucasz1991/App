@@ -99,7 +99,7 @@
     ]
   },
   "resources/js/admin-dashboard-motion.js": {
-    "file": "assets/admin-dashboard-motion-bAFiiov7.js",
+    "file": "assets/admin-dashboard-motion-zwYueZhE.js",
     "name": "admin-dashboard-motion",
     "src": "resources/js/admin-dashboard-motion.js",
     "isDynamicEntry": true,
@@ -110,7 +110,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DLKUKRZ8.js",
+    "file": "assets/app-CUlRAsgi.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -126,7 +126,7 @@
       "resources/js/operations-charts.js"
     ],
     "css": [
-      "assets/app-C2qBosOu.css"
+      "assets/app-7dzEP5DW.css"
     ]
   },
   "resources/js/calls.js": {

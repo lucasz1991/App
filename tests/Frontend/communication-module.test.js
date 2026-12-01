@@ -106,7 +106,7 @@ function fixture({ width = 1440, height = 1000, reduced = false, animate = true 
         setTimeout: fn => { const id = ++timerId; timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id),
         getComputedStyle: element => ({ display: element.testDisplay || 'block', visibility: element.testVisibility || 'visible', opacity: element.testOpacity ?? '1', borderRadius: '20px' }),
     });
-    vm.runInContext(source.replace(/export function /g, 'function ') + '\nglobalThis.testExports={communicationModule,communicationLink,cornerForPoint};', context);
+    vm.runInContext(source.replace(/export function /g, 'function ') + '\nglobalThis.testExports={communicationModule,communicationLink,cornerForPoint,meetingSchedule};', context);
     component = context.testExports.communicationModule();
     component.$refs = { panel, launcher }; component.$root = root;
     component.$nextTick = fn => nextTicks.push(fn); component.$watch = () => {};
@@ -133,6 +133,27 @@ function fixture({ width = 1440, height = 1000, reduced = false, animate = true 
         visibility: value => { visibility = value; event(document, 'visibilitychange'); flush(); },
     };
 }
+
+test('meeting dates stay together for same-day plans and preserve explicit overnight dates', () => {
+    const f = fixture();
+    const sameDay = f.meetingSchedule('2027-03-27T14:00', '2027-03-27T14:30');
+    sameDay.init();
+    sameDay.meetingDay = '2027-03-28';
+    assert.equal(sameDay.start, '2027-03-28T14:00');
+    assert.equal(sameDay.end, '2027-03-28T14:30');
+    sameDay.startTime = '01:45';
+    sameDay.finishTime = '03:15';
+    assert.equal(sameDay.start, '2027-03-28T01:45');
+    assert.equal(sameDay.end, '2027-03-28T03:15');
+    const overnight = f.meetingSchedule('2027-04-04T23:30', '2027-04-05T00:30');
+    overnight.init();
+    assert.equal(overnight.differentEndDay, true);
+    overnight.meetingDay = '2027-04-03';
+    assert.equal(overnight.end, '2027-04-05T00:30');
+    overnight.changeEndDay(false);
+    assert.equal(overnight.end, '2027-04-03T00:30');
+    f.component.destroy();
+});
 
 test('communication links resolve only same-origin native entry routes and distinguish call history', () => {
     const f = fixture();

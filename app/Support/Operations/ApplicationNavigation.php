@@ -9,6 +9,7 @@ final class ApplicationNavigation
     public static function sections(User $user): array
     {
         $admin = $user->isAdmin();
+        $audience = $user->dashboardAudience();
         $sections = ['' => []];
         $add = static function (string $section, string $title, string $route, string $icon, array $parameters = [], bool $navigate = true, ?string $group = null, array $excludedSections = []) use (&$sections): void {
             $sections[$section][] = compact('title', 'route', 'icon', 'parameters', 'navigate', 'group', 'excludedSections');
@@ -16,7 +17,7 @@ final class ApplicationNavigation
         if (! $user->usesPersonalWorkspaceAsHome()) {
             $add('', 'Dashboard', $admin ? 'admin.dashboard' : 'dashboard', 'home');
         }
-        $sections += array_fill_keys($user->dashboardAudience() === 'employee'
+        $sections += array_fill_keys($audience === 'employee'
             ? ['Mein Arbeitsplatz', 'Disposition', 'Personal', 'Kunden']
             : ['Disposition', 'Personal', 'Kunden', 'Mein Arbeitsplatz'], []);
         $ready = OperationsAccess::ready();
@@ -79,7 +80,7 @@ final class ApplicationNavigation
                 $add($slug === 'customers' ? 'Kunden' : 'Disposition', $title, 'admin.operations.preview', 'calendar', ['module' => $slug]);
             }
         }
-        if ($admin || in_array($user->dashboardAudience(), ['employee', 'management', 'administration'], true)) {
+        if ($admin || in_array($audience, ['management', 'administration'], true)) {
             $add('Mein Arbeitsplatz', 'Wagenliste', $admin ? 'admin.operations.wagon-list' : 'operations.wagon-list', 'list', [], true, 'Arbeitsmittel');
         }
         if ($user->can('employees.view')) {
@@ -99,6 +100,9 @@ final class ApplicationNavigation
 
         $add('Persönlich', 'Meine Geräte', 'devices.mine', 'smartphone');
         foreach ($personalLinks['Persönlich'] ?? [] as $link) {
+            if ($audience === 'employee' && ($link['parameters']['area'] ?? null) === 'emergency') {
+                continue;
+            }
             $sections['Persönlich'][] = $link;
         }
         $add('Persönlich', 'Profil', 'profile.show', 'user', [], false);

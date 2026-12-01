@@ -98,7 +98,7 @@ class NativeOperationsWorkflowTest extends TestCase
         $this->assertFalse($employeeLinks->contains('route', 'dashboard'));
         $this->assertTrue($employeeLinks->contains('route', 'operations.mine'));
         $this->assertFalse($employeeLinks->contains('route', 'operations.page'));
-        $this->assertTrue($employeeLinks->contains('route', 'operations.wagon-list'));
+        $this->assertFalse($employeeLinks->contains('route', 'operations.wagon-list'));
     }
 
     public function test_operations_create_and_personal_forms_open_in_standard_dialogs(): void

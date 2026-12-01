@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Operations\AiAssist;
 use App\Livewire\Operations\PageWorkspace;
+use App\Livewire\Tools\GlobalSearch;
 use App\Models\Customer;
 use App\Models\Team;
 use App\Models\User;
@@ -71,7 +72,7 @@ class OperationsPageNavigationTest extends TestCase
         }
     }
 
-    public function test_employee_workday_is_at_top_without_worklist_permission_personal_at_bottom_and_wagon_list_is_own_work_equipment(): void
+    public function test_employee_workday_is_at_top_and_personal_menu_hides_emergency_contact_and_work_equipment(): void
     {
         $this->operations();
         $actor = $this->actor(['operations.manage', 'operations.inquiries.manage', 'employees.view', 'employees.master-data.view', 'operations.time.review', 'operations.time.export', 'operations.absences.review', 'operations.qualifications.manage', 'operations.rules.manage']);
@@ -80,13 +81,21 @@ class OperationsPageNavigationTest extends TestCase
         $this->assertSame('Mein Arbeitsplatz', array_key_first($sections));
         $this->assertSame('Übersicht', $sections['Mein Arbeitsplatz'][0]['title']);
         $this->assertSame('Persönlich', array_key_last($sections));
-        $personal = array_column(PersonalWorkspaceAreas::links()['Persönlich'] ?? [], 'title');
-        $this->assertSame(['Meine Geräte', ...(OperationsAccess::isEmployee($actor) ? $personal : []), 'Profil'], array_column($sections['Persönlich'], 'title'));
-        $wagon = collect($sections['Mein Arbeitsplatz'])->firstWhere('title', 'Wagenliste');
-        $this->assertNotNull($wagon);
-        $this->assertSame('Arbeitsmittel', $wagon['group']);
-        $this->assertFalse(collect($sections['Disposition'])->contains('title', 'Wagenliste'));
-        $this->assertFalse(collect($sections['Kunden'])->contains('title', 'Wagenliste'));
+        $this->assertSame(['emergency', ''], PersonalWorkspaceAreas::resolve('emergency', null));
+        $this->assertNotContains('Notfallkontakt', array_column($sections['Persönlich'], 'title'));
+        $this->assertContains('Profil', array_column($sections['Persönlich'], 'title'));
+        $this->assertContains('Meine Geräte', array_column($sections['Persönlich'], 'title'));
+        $this->assertFalse(collect($sections)->flatten(1)->contains('route', 'operations.wagon-list'));
+        $this->assertArrayNotHasKey('Arbeitsmittel', ApplicationNavigation::groups($sections['Mein Arbeitsplatz']));
+
+        $this->actingAs($actor);
+        $menu = view('layouts.application-navigation')->render();
+        foreach (['Notfallkontakt', 'Arbeitsmittel', 'Wagenliste'] as $label) {
+            $this->assertStringNotContainsString($label, $menu);
+        }
+        Livewire::test(GlobalSearch::class)
+            ->call('openResults', 'Wagenliste')->assertViewHas('results', [])
+            ->call('openResults', 'Notfallkontakt')->assertViewHas('results', []);
     }
 
     public function test_customers_have_only_customer_hub_and_time_management_is_under_personal(): void

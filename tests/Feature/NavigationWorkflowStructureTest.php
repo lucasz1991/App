@@ -111,6 +111,7 @@ class NavigationWorkflowStructureTest extends TestCase
             $scenarios['only '.$ability] = ['full', 'staff', [$ability]];
         }
         $scenarios['personnel with emergency access'] = ['full', 'staff', ['employees.master-data.view', 'employees.emergency.access']];
+        $scenarios['administration team'] = ['full', 'staff', [], true, 'Administration'];
         $scenarios['personnel and rule assignments'] = ['full', 'staff', ['employees.master-data.view', 'operations.rules.manage']];
         $scenarios['time review with terminal and rules'] = ['full', 'staff', ['operations.time.review', 'operations.rules.manage', 'operations.terminal.manage']];
 
@@ -450,8 +451,12 @@ class NavigationWorkflowStructureTest extends TestCase
     /** Employees enter their workday; other audience dashboards stay unchanged. */
     private function withEmployeeWorkdayHome(array $sections, User $actor): array
     {
+        if ($actor->dashboardAudience() === 'employee') {
+            $sections['Mein Arbeitsplatz'] = array_values(array_filter($sections['Mein Arbeitsplatz'] ?? [], fn (array $link): bool => $link['route'] !== 'operations.wagon-list'));
+            $sections['Persönlich'] = array_values(array_filter($sections['Persönlich'], fn (array $link): bool => ($link['parameters']['area'] ?? null) !== 'emergency'));
+        }
         if (! $actor->usesPersonalWorkspaceAsHome()) {
-            return $sections;
+            return array_filter($sections);
         }
 
         unset($sections['']);

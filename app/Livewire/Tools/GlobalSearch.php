@@ -153,15 +153,6 @@ class GlobalSearch extends Component
                 'allowed' => Gate::allows('employees.view'),
             ],
             [
-                'title' => __('app.wagon_list'),
-                'description' => __('app.operations'),
-                'url' => route($isAdminLayout ? 'admin.operations.wagon-list' : 'operations.wagon-list'),
-                'icon' => 'list',
-                'keywords' => 'wagen güterzug betrieb erfassen export',
-                'allowed' => $isAdminLayout
-                    || in_array($user->dashboardAudience(), ['employee', 'management', 'administration'], true),
-            ],
-            [
                 'title' => __('app.settings'),
                 'description' => __('app.company'),
                 'url' => $isAdminLayout ? route('admin.settings') : route('profile.show'),

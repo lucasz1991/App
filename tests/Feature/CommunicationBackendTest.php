@@ -289,6 +289,43 @@ class CommunicationBackendTest extends TestCase
         $this->assertSame(0, CommunicationMeeting::count());
     }
 
+    public function test_meeting_form_keeps_selected_invitees_across_searches_and_saves_them(): void
+    {
+        [$host, $first] = $this->chat();
+        $second = $this->user();
+        $first->update(['name' => 'Nora Test']);
+        $second->update(['name' => 'Tom Test']);
+        $window = Livewire::actingAs($host)->test(Meetings::class)->call('showCreate', 'plan');
+        $window->assertDontSeeHtml('meeting-result-'.$first->id.'"')
+            ->assertSee('Mindestens eine Person auswählen.')
+            ->set('name', ' X ')->call('savePlan')->assertHasErrors(['title' => 'min'])
+            ->set('name', 'Schichtübergabe')->call('savePlan')->assertHasErrors('participant_ids')
+            ->set('participantSearch', 'Nora')->assertSeeHtml('aria-label="Nora Test hinzufügen"')
+            ->set('participantIds', [(string) $first->id])->assertHasNoErrors('participant_ids')
+            ->set('participantSearch', 'Tom')->assertSeeHtml('aria-label="Nora Test entfernen"')
+            ->assertSeeHtml('aria-label="Tom Test hinzufügen"')
+            ->set('participantIds', [(string) $first->id, (string) $second->id])
+            ->set('participantSearch', 'keine-Treffer')->assertSee('Keine weiteren passenden Personen gefunden.')
+            ->assertSee('2 ausgewählt')->call('savePlan')->assertHasNoErrors()->assertSet('pane', 'details');
+        $this->assertEqualsCanonicalizing([$host->id, $first->id, $second->id], CommunicationMeeting::sole()->participants()->pluck('user_id')->all());
+    }
+
+    public function test_cancelling_an_edit_returns_to_its_meeting_and_a_new_instant_form_starts_fresh(): void
+    {
+        [$host, $guest] = $this->chat();
+        $meeting = $this->plan($host, $guest);
+        Livewire::actingAs($host)->test(Meetings::class)
+            ->call('editMeeting', $meeting->id)->assertSet('video', false)->assertSeeHtml('id="meeting-date"')
+            ->set('name', 'Nicht speichern')->call('cancelForm')
+            ->assertSet('pane', 'details')->assertSee($meeting->title)->assertNotDispatched('communication:call')
+            ->call('showList')->call('showCreate', 'instant')->assertSet('video', true)->assertSet('name', '')
+            ->assertSee('Sofortmeeting starten')->assertDontSeeHtml('id="meeting-date"')
+            ->set('name', ' X ')->call('createMeeting')->assertHasErrors(['name' => 'min'])
+            ->assertDontSeeHtml('aria-label="Teilnehmer suchen"')->call('cancelForm')->assertSet('pane', 'list');
+        $this->assertSame($meeting->title, $meeting->fresh()->title);
+        $this->assertSame(0, Room::count());
+    }
+
     public function test_embedded_meeting_details_and_rsvp_do_not_redirect_or_join(): void
     {
         [$host, $guest] = $this->chat();

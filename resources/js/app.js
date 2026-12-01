@@ -7,7 +7,7 @@ import './alpine-watchdog';
 // als klassisches Skript, das vor diesem Modul lief).
 import './rt-sounds';
 import './bootstrap';
-import { communicationModule } from './communication-module';
+import { communicationModule, meetingSchedule } from './communication-module';
 import '../css/communication-module.css';
 // Einsatzgebiete-Karte: wie zuvor das Inline-<style> NACH den globalen Bundles.
 import '../css/employee-regions.css';
@@ -256,6 +256,7 @@ Alpine.data('systemHealth', systemHealth);
 Alpine.data('welcomeIntro', welcomeIntro);
 Alpine.data('railtimeChatbot', railtimeChatbot);
 Alpine.data('communicationModule', communicationModule);
+Alpine.data('meetingSchedule', meetingSchedule);
 Alpine.data('railtimeAssistantCloud', railtimeAssistantCloud);
 Alpine.data('rtAiAssist', aiAssist);
 Alpine.data('rtCalendarReveal', calendarReveal);

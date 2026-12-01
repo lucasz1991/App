@@ -1,5 +1,6 @@
-<div class="rt-comm-meetings flex h-full min-h-0 flex-col overflow-hidden text-rt-text dark:text-rt-dark-text" wire:poll.visible.10s>
-    @if ($pane === 'list')
+<div @class(['rt-comm-meetings flex h-full min-h-0 flex-col overflow-hidden text-rt-text dark:text-rt-dark-text', 'rt-comm-meetings--editing' => $pane === 'form']) wire:poll.visible.10s
+     x-on:meeting-form-closed="$nextTick(() => document.getElementById('meeting-open-' + $event.detail.mode)?.focus())">
+    @if ($pane === 'list' || $pane === 'form')
         <x-ui.floating.toolbar label="Meetings suchen und filtern" search>
             <x-ui.forms.search context="floating" id="communication-meeting-search" wire:model.live.debounce.300ms="search" placeholder="Meetings suchen …" aria-label="Meetings suchen" autocomplete="off" />
             <x-slot:actions>
@@ -17,8 +18,8 @@
                     </x-slot:content>
                 </x-ui.dropdown.anchor-dropdown>
                 @if ($canStart)
-                    <button type="button" wire:click="showCreate('instant')" class="rt-floating-toolbar__button rt-comm-meeting-start" aria-label="Meeting jetzt starten" title="Jetzt starten"><i class="far fa-video" aria-hidden="true"></i></button>
-                    <button type="button" wire:click="showCreate('plan')" @disabled(! $planningReady) class="rt-floating-toolbar__button rt-comm-meeting-plan" aria-label="Meeting planen" title="Termin planen"><i class="far fa-plus" aria-hidden="true"></i></button>
+                    <button id="meeting-open-instant" type="button" wire:click="showCreate('instant')" @disabled($pane === 'form' && $formMode === 'instant') class="rt-floating-toolbar__button rt-comm-meeting-start" aria-label="Meeting jetzt starten" title="Jetzt starten"><i class="far fa-video" aria-hidden="true"></i></button>
+                    <button id="meeting-open-plan" type="button" wire:click="showCreate('plan')" @disabled(! $planningReady || ($pane === 'form' && $formMode === 'plan')) class="rt-floating-toolbar__button rt-comm-meeting-plan" aria-label="Meeting planen" title="Termin planen"><i class="far fa-plus" aria-hidden="true"></i></button>
                 @endif
             </x-slot:actions>
         </x-ui.floating.toolbar>
@@ -75,29 +76,140 @@
             @endforelse
             @if ($plans?->hasPages())<x-tables.pagination :paginator="$plans" :compact="true" label="Terminseiten" />@endif
         </div>
-    @elseif ($pane === 'form')
-        <div class="rt-comm-meeting-heading flex shrink-0 items-center gap-2 border-b border-rt-border/60 p-2 dark:border-rt-dark-border/60"><button type="button" wire:click="showList" class="h-11 w-11 rounded-xl" aria-label="Zurück zur Meetingliste"><i class="far fa-arrow-left" aria-hidden="true"></i></button><p class="font-bold">{{ $formMode === 'instant' ? 'Jetzt starten' : 'Meeting planen' }}</p></div>
-        <form wire:submit="{{ $formMode === 'instant' ? 'createMeeting' : 'savePlan' }}" class="rt-comm-meeting-form scroll-container min-h-0 flex-1 space-y-4 overflow-y-auto">
-            <label class="block font-semibold">Titel<x-ui.forms.input wire:model="name" :maxlength="$formMode === 'instant' ? 80 : 120" required /></label><x-ui.forms.input-error for="name" /><x-ui.forms.input-error for="title" />
-            @if ($formMode !== 'instant')
-                <div class="rt-comm-meeting-times">
-                    @foreach (['starts_at' => ['startsAt', 'Beginn'], 'ends_at' => ['endsAt', 'Ende']] as $field => [$property, $label])
-                        @php $timeError = $errors->first($field) ?: ($timeErrors[$field][0] ?? null); @endphp
-                        <div class="min-w-0">
-                            <x-ui.forms.label :for="'meeting-'.$property" :value="$label" />
-                            <x-ui.forms.date-time-field :id="'meeting-'.$property" wire:model.live="{{ $property }}" :required="true" :aria-label="$label" :aria-invalid="$timeError ? 'true' : null" :aria-describedby="$timeError ? 'meeting-'.$property.'-error' : null" />
-                            @if ($timeError)<p id="meeting-{{ $property }}-error" role="alert" class="mt-1 text-xs font-medium text-rt-red">{{ $timeError }}</p>@endif
-                        </div>
-                    @endforeach
+    @endif
+    @if ($pane === 'form')
+        @php
+            $instant = $formMode === 'instant';
+            $submit = $instant ? 'createMeeting' : 'savePlan';
+            $titleField = $instant ? 'name' : 'title';
+            $startError = $errors->first('starts_at') ?: ($timeErrors['starts_at'][0] ?? null);
+            $endError = $errors->first('ends_at') ?: ($timeErrors['ends_at'][0] ?? null);
+        @endphp
+        <form wire:key="meeting-editor-{{ $formMode }}-{{ $selectedMeetingId ?? 'new' }}"
+              wire:submit="{{ $submit }}" class="rt-comm-meeting-form" aria-labelledby="meeting-form-heading">
+            <header class="rt-meeting-form-head">
+                <h2 id="meeting-form-heading" tabindex="-1" x-init="$nextTick(() => $el.focus({ preventScroll: true }))">
+                    {{ match ($formMode) { 'instant' => 'Sofortmeeting starten', 'edit' => 'Termin ändern', default => 'Meeting planen' } }}
+                </h2>
+                <x-ui.buttons.button-basic mode="icon" tone="quiet" icon="far fa-times" label="Formular schließen" wire:click="cancelForm" />
+            </header>
+            <div class="rt-meeting-form-body scroll-container">
+                <div class="rt-meeting-field">
+                    <label for="meeting-title">Titel</label>
+                    <x-ui.forms.input id="meeting-title" wire:model="name" minlength="3" :maxlength="$instant ? 80 : 120"
+                        placeholder="z. B. Schichtübergabe" required
+                        :aria-invalid="$errors->has($titleField) ? 'true' : null"
+                        :aria-describedby="$errors->has($titleField) ? $titleField.'-error' : null" />
+                    <x-ui.forms.input-error :for="$titleField" />
                 </div>
-                <p aria-live="polite" class="text-sm font-semibold empty:hidden">@if ($duration !== null)Dauer · {{ $duration }} {{ $duration === 1 ? 'Minute' : 'Minuten' }}@endif</p>
-                <label class="block font-semibold">Zeitzone<x-ui.forms.input wire:model.blur="timezone" required /></label><x-ui.forms.input-error for="timezone" />
-                @if ($formMode === 'plan')<fieldset><legend class="mb-2 font-semibold">Teilnehmer · {{ count($participantIds) }} ausgewählt</legend><x-ui.forms.search wire:model.live.debounce.300ms="participantSearch" placeholder="Name suchen" aria-label="Teilnehmer suchen" />
-                    @foreach ($candidates as $candidate)<label class="flex min-h-11 items-center gap-3 p-3" wire:key="meeting-person-{{ $candidate->id }}"><x-ui.forms.checkbox wire:model="participantIds" value="{{ $candidate->id }}" /><span class="text-sm">{{ $candidate->name }}</span></label>@endforeach
-                </fieldset><x-ui.forms.input-error for="participant_ids" />@endif
-            @endif
-            <label class="flex min-h-11 items-center gap-2 text-sm"><x-ui.forms.checkbox wire:model="video" />Mit Video starten</label>
-            <x-ui.buttons.button-basic mode="primary" type="submit" class="w-full justify-center" wire:loading.attr="disabled">{{ $formMode === 'instant' ? 'Gespräch starten' : 'Termin speichern' }}</x-ui.buttons.button-basic>
+
+                @unless ($instant)
+                    <div class="rt-meeting-schedule" x-data="meetingSchedule($wire.entangle('startsAt').live, $wire.entangle('endsAt').live)">
+                        <div class="rt-meeting-field">
+                            <label for="meeting-date">Datum</label>
+                            <x-ui.forms.date-field id="meeting-date" x-model="meetingDay" aria-label="Datum" required
+                                :aria-invalid="$startError ? 'true' : null" :aria-describedby="$startError ? 'meeting-start-error' : null" />
+                        </div>
+                        <div class="rt-comm-meeting-times">
+                            <div class="rt-meeting-field">
+                                <label for="meeting-start-time">Beginn</label>
+                                <x-ui.forms.input type="time" id="meeting-start-time" x-model.lazy="startTime" required
+                                    :aria-invalid="$startError ? 'true' : null" :aria-describedby="$startError ? 'meeting-start-error' : null" />
+                                @if ($startError)<p id="meeting-start-error" class="rt-meeting-error" role="alert">{{ $startError }}</p>@endif
+                            </div>
+                            <div class="rt-meeting-field">
+                                <label for="meeting-end-time">Ende</label>
+                                <x-ui.forms.input type="time" id="meeting-end-time" x-model.lazy="finishTime" required
+                                    :aria-invalid="$endError ? 'true' : null" :aria-describedby="$endError ? 'meeting-end-error' : null" />
+                                @if ($endError)<p id="meeting-end-error" class="rt-meeting-error" role="alert">{{ $endError }}</p>@endif
+                            </div>
+                        </div>
+                        <div class="rt-meeting-schedule-meta">
+                            <span role="status">@if ($duration !== null){{ $duration }} {{ $duration === 1 ? 'Minute' : 'Minuten' }}@endif</span>
+                            <label class="rt-meeting-zone">
+                                <i class="far fa-globe" aria-hidden="true"></i><span class="sr-only">Zeitzone</span>
+                                <select wire:model.change="timezone" required
+                                    @if ($errors->has('timezone')) aria-invalid="true" aria-describedby="timezone-error" @endif>
+                                    @foreach (timezone_identifiers_list() as $zone)
+                                        <option value="{{ $zone }}" @selected($timezone === $zone)>{{ $zone }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
+                        <x-ui.forms.input-error for="timezone" />
+                        <label class="rt-meeting-end-day">
+                            <input type="checkbox" class="rt-ui-checkbox" :checked="differentEndDay" @change="changeEndDay($el.checked)">
+                            Anderes Enddatum
+                        </label>
+                        <template x-if="differentEndDay">
+                            <div class="rt-meeting-field">
+                                <label for="meeting-end-date">Enddatum</label>
+                                <x-ui.forms.date-field id="meeting-end-date" x-model="finishDay" aria-label="Enddatum" required
+                                    :aria-invalid="$endError ? 'true' : null" :aria-describedby="$endError ? 'meeting-end-error' : null" />
+                            </div>
+                        </template>
+                    </div>
+
+                    @if ($formMode === 'plan')
+                        <fieldset class="rt-meeting-participants" x-data>
+                            <legend>Teilnehmer @if ($selectionIds)<span aria-live="polite">· {{ count($selectionIds) }} ausgewählt</span>@endif</legend>
+                            <label class="rt-meeting-search">
+                                <i class="far fa-search" aria-hidden="true"></i><span class="sr-only">Teilnehmer suchen</span>
+                                <x-ui.forms.search context="native" x-ref="peopleSearch" wire:model.live.debounce.250ms="participantSearch"
+                                    placeholder="Teilnehmer suchen und hinzufügen" aria-label="Teilnehmer suchen"
+                                    :aria-invalid="$errors->has('participant_ids') ? 'true' : null"
+                                    :aria-describedby="$errors->has('participant_ids') ? 'participant-ids-error' : (empty($selectionIds) ? 'meeting-participant-hint' : null)" />
+                            </label>
+                            <x-ui.forms.input-error for="participant_ids" />
+                            @if (empty($selectionIds) && ! $errors->has('participant_ids'))
+                                <p id="meeting-participant-hint" class="rt-meeting-hint">Mindestens eine Person auswählen.</p>
+                            @endif
+                            @if (trim($participantSearch) !== '')
+                                <ul class="rt-meeting-results" aria-label="Suchergebnisse">
+                                    @forelse ($candidates as $person)
+                                        <li wire:key="meeting-result-{{ $person->id }}">
+                                            <label class="rt-meeting-person">
+                                                <input type="checkbox" class="sr-only" wire:model.live="participantIds" value="{{ $person->id }}"
+                                                    aria-label="{{ $person->name }} hinzufügen" @change="$refs.peopleSearch.focus()">
+                                                <x-chat.avatar :name="$person->name" size="xs" :decorative="true" />
+                                                <span class="rt-meeting-person-name">{{ $person->name }}</span>
+                                                <i class="far fa-plus" aria-hidden="true"></i>
+                                            </label>
+                                        </li>
+                                    @empty
+                                        <li class="rt-meeting-no-results" role="status">Keine weiteren passenden Personen gefunden.</li>
+                                    @endforelse
+                                </ul>
+                            @endif
+                            @if ($selectionIds)
+                                <ul class="rt-meeting-selection" aria-label="Ausgewählte Teilnehmer">
+                                    @foreach ($selectionIds as $id)
+                                        @php $person = $selectedPeople->get($id); @endphp
+                                        <li wire:key="meeting-selected-{{ $id }}">
+                                            <label class="rt-meeting-person">
+                                                <input type="checkbox" class="sr-only" wire:model.live="participantIds" value="{{ $id }}" checked
+                                                    aria-label="{{ $person?->name ?? 'Nicht verfügbaren Teilnehmer' }} entfernen" @change="$refs.peopleSearch.focus()">
+                                                <x-chat.avatar :name="$person?->name ?? '?'" size="xs" :decorative="true" />
+                                                <span class="rt-meeting-person-name">{{ $person?->name ?? 'Nicht mehr verfügbar' }}</span>
+                                                <i class="far fa-times" aria-hidden="true"></i>
+                                            </label>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </fieldset>
+                    @endif
+                @endunless
+
+                <x-ui.forms.toggle-button id="meeting-video" label="Mit Video starten" wire:model="video" :checked="$video" class="rt-meeting-video" />
+            </div>
+            <footer class="rt-meeting-form-actions">
+                <x-ui.buttons.button-basic type="button" wire:click="cancelForm">Abbrechen</x-ui.buttons.button-basic>
+                <x-ui.buttons.button-basic mode="primary" type="submit" wire:loading.attr="disabled" wire:target="{{ $submit }}">
+                    <span wire:loading.remove wire:target="{{ $submit }}">{{ $instant ? 'Meeting starten' : 'Termin speichern' }}</span>
+                    <span wire:loading wire:target="{{ $submit }}">{{ $instant ? 'Startet …' : 'Speichert …' }}</span>
+                </x-ui.buttons.button-basic>
+            </footer>
         </form>
     @elseif ($selectedMeeting)
         @php
@@ -118,7 +230,7 @@
                     @elseif ($selectedMeeting->ends_at->isFuture())
                         @if ($isOwner && $canStart)
                             <x-ui.buttons.button-basic mode="primary" wire:click="startMeeting({{ $selectedMeeting->id }})" wire:loading.attr="disabled">Meeting starten</x-ui.buttons.button-basic>
-                            <div class="flex flex-wrap gap-2"><button type="button" wire:click="editMeeting({{ $selectedMeeting->id }})" class="min-h-11 rounded-xl px-3 text-xs font-semibold">Termin ändern</button><button type="button" wire:click="cancelMeeting({{ $selectedMeeting->id }})" wire:confirm="Meeting wirklich absagen?" wire:loading.attr="disabled" class="min-h-11 rounded-xl px-3 text-xs font-semibold text-rt-red">Termin absagen</button></div>
+                            <div class="flex flex-wrap gap-2"><button id="meeting-open-edit" type="button" wire:click="editMeeting({{ $selectedMeeting->id }})" class="min-h-11 rounded-xl px-3 text-xs font-semibold">Termin ändern</button><button type="button" wire:click="cancelMeeting({{ $selectedMeeting->id }})" wire:confirm="Meeting wirklich absagen?" wire:loading.attr="disabled" class="min-h-11 rounded-xl px-3 text-xs font-semibold text-rt-red">Termin absagen</button></div>
                         @elseif (! $isOwner)
                             <div class="flex flex-wrap gap-2" aria-label="Termin-Zusage">
                                 <button type="button" wire:click="respond({{ $selectedMeeting->id }}, 'accepted')" aria-pressed="{{ $myResponse === 'accepted' ? 'true' : 'false' }}" class="min-h-11 rounded-xl border border-rt-border px-3 text-xs font-semibold">Zusagen</button>

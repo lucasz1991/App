@@ -13,6 +13,29 @@ document.addEventListener('click', event => {
     window.dispatchEvent(new CustomEvent('communication:open', { detail: { ...intent, mode: 'fullscreen', returnFocus: link } }));
 }, true);
 
+// Keep the two local date-times used by Livewire. The server resolves their time zone and duration.
+export function meetingSchedule(start, end) {
+    return {
+        start, end, differentEndDay: false,
+        init() { this.differentEndDay = this.finishDay !== this.meetingDay; },
+        get meetingDay() { return this.start.split('T')[0]; },
+        set meetingDay(day) {
+            this.start = day + 'T' + this.startTime;
+            if (!this.differentEndDay) this.finishDay = day;
+        },
+        get startTime() { return this.start.split('T')[1] || ''; },
+        set startTime(time) { this.start = this.meetingDay + 'T' + time; },
+        get finishDay() { return this.end.split('T')[0]; },
+        set finishDay(day) { this.end = day + 'T' + this.finishTime; },
+        get finishTime() { return this.end.split('T')[1] || ''; },
+        set finishTime(time) { this.end = this.finishDay + 'T' + time; },
+        changeEndDay(separate) {
+            this.differentEndDay = separate;
+            if (!separate) this.finishDay = this.meetingDay;
+        },
+    };
+}
+
 export function cornerForPoint(x, y, width, height, top = 70) {
     return `${y < top + (height - top) / 2 ? 'top' : 'bottom'}-${x < width / 2 ? 'left' : 'right'}`;
 }
