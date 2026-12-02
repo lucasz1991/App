@@ -152,8 +152,12 @@ class AiIntakeDrawerTest extends TestCase
         $render = $component->html();
         $this->assertLessThan(strpos($render, 'data-field="role_name"'), strpos($render, 'data-intake-visuals'));
         $dom = $this->dom($render);
-        $this->assertSame(1, $dom->query('//*[@data-intake-visuals]//time[@datetime="2027-05-13" and not(ancestor::details)]')->length);
-        $this->assertSame(1, $dom->query('//*[@data-intake-visuals]//details[not(@open)]/summary[contains(.,"Monatskalender")]')->length);
+        $visuals = $dom->query('//*[@data-intake-visuals]')->item(0);
+        $this->assertSame(['rt-intake-visuals__calendar', 'rt-intake-visuals__clock', 'rt-intake-visuals__map'],
+            array_map(fn ($card) => $card->getAttribute('class'), iterator_to_array($dom->query('./*', $visuals))));
+        $this->assertSame(1, $dom->query('.//*[@data-date="2027-05-13" and contains(@class,"is-start")]', $visuals)->length);
+        $this->assertSame(1, $dom->query('.//*[local-name()="svg" and @class="rt-intake-visuals__dial"]', $visuals)->length);
+        $this->assertSame(0, $dom->query('.//details', $visuals)->length);
         $this->assertSame(0, $dom->query('//*[@data-intake-drawer-footer]//*[@role="status"]')->length);
         $edit = $this->dom($render)->query('//*[@data-intake-edit-position]')->item(0);
         $this->assertSame('editProposal('.$proposal->id.')', $edit->getAttribute('wire:click'));
@@ -166,6 +170,26 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertStringContainsString('Wagenliste', $details->textContent);
         $this->assertStringContainsString('Qualifikationen & Schichtabschnitte', $details->textContent);
         $this->assertStringContainsString('Quellen und Prüfhinweise', $details->textContent);
+    }
+
+    public function test_recognized_positions_share_one_preview_and_keep_unknown_times_and_customer_assignment_accessible(): void
+    {
+        $source = $this->source(['customer_id' => null, 'processed_source_revision' => 1,
+            'analysis' => ['positions' => [$this->demand(), ['title' => 'Termin ausstehend']]]]);
+        $component = $this->drawer($source);
+        $dom = $this->dom($component->html());
+        $this->assertSame(2, $dom->query('//*[@data-intake-drawer]//select[@x-model="preview"]/option')->length);
+        $previews = $dom->query('//*[@data-ai-intake-analysis-preview and @x-show]');
+        $this->assertSame(2, $previews->length);
+        $this->assertSame(1, $dom->query('.//*[@data-date="2027-05-13" and contains(@class,"is-start")]', $previews->item(0))->length);
+        $this->assertSame(0, $dom->query('.//*[@data-date]', $previews->item(1))->length);
+        $this->assertStringContainsString('Datum offen', $previews->item(1)->textContent);
+        $this->assertStringContainsString('Uhrzeit offen', $previews->item(1)->textContent);
+        $this->assertSame(0, $dom->query('//form[contains(@class,"rt-intake-drawer__customer-form")]')->length);
+        $this->assertStringContainsString('Kunde zuordnen', $dom->query('//*[@data-intake-drawer-footer]')->item(0)->textContent);
+        $component->call('editCustomerAssignment')->assertSet('customerEditorOpen', true);
+        $this->assertSame(1, $this->dom($component->html())->query('//form[contains(@class,"rt-intake-drawer__customer-form")]')->length);
+        $this->assertNoExternalEffects();
     }
 
     public function test_original_and_customer_message_tabs_are_read_only_and_do_not_claim_or_cancel_a_source(): void

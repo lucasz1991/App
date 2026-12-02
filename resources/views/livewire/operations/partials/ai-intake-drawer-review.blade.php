@@ -1,9 +1,13 @@
 {{-- Formularbearbeitung, Reiter „Bearbeiten“: Kunde, Positionen und Planungsvorschläge. --}}
-<section class="rt-intake-drawer__body" id="intake-drawer-{{ $this->getId() }}-panel-review" role="tabpanel" aria-labelledby="intake-drawer-{{ $this->getId() }}-tab-review" @if($detailTab !== 'review') hidden @endif>
+<section class="rt-intake-drawer__body rt-intake-drawer__review" id="intake-drawer-{{ $this->getId() }}-panel-review" role="tabpanel" aria-labelledby="intake-drawer-{{ $this->getId() }}-tab-review" @if($detailTab !== 'review') hidden @endif>
     @if($selected->status === 'not_inquiry')
         <p class="ops-muted" role="status">Als „Keine Anfrage“ abgeschlossen. Zum erneuten Prüfen die Markierung im Postfach zurücksetzen.</p>
     @else
-        @if($customerEditorOpen || !$selected->customer)
+        @php
+            $analysisPositions = $currentProposals->isEmpty() && $selected->processed_source_revision === $selected->source_revision
+                ? collect($selected->analysis['positions'] ?? [])->filter(fn ($position) => is_array($position))->values() : collect();
+        @endphp
+        @if($customerEditorOpen || $drawerState['customerDirty'] || (!$selected->customer && $currentProposals->isEmpty() && $analysisPositions->isEmpty()))
             @include('livewire.operations.partials.ai-intake-drawer-customer')
         @endif
         @if($manualEditorOpen)
@@ -14,32 +18,30 @@
         @endif
 
         @if(!$manualEditorOpen && !$customerEditorOpen)
-        @if($currentProposals->count() > 1)
-            <div class="rt-intake-drawer__position-picker">
-                <x-ui.forms.label :for="'intake-drawer-position-'.$this->getId()" value="Leistung" />
-                <x-ui.forms.select :id="'intake-drawer-position-'.$this->getId()" action="selectDrawerPosition" :value="$drawerState['activeProposalId']" :confirm-selection="true" :disabled="$editingProposalId !== null || $planningProposalId !== null || $drawerState['stale'] || $drawerState['customerDirty']">
-                    @foreach($currentProposals as $option)<option value="{{ $option->id }}" @selected($drawerState['activeProposalId'] === $option->id)>{{ $option->position_index + 1 }} · {{ $option->payload['demand']['title'] ?? 'Leistung prüfen' }}</option>@endforeach
-                </x-ui.forms.select>
-            </div>
-        @endif
         <section class="rt-intake-drawer__positions" aria-label="Positionen und Planungsvorschläge" wire:loading.attr="inert" wire:target="selectDrawerPosition">
-            @foreach($currentProposals as $proposal)
-                @continue($drawerState['activeProposalId'] !== $proposal->id)
+            @if($proposal = $currentProposals->firstWhere('id', $drawerState['activeProposalId']))
                 @php
                     $payload = $proposal->payload ?? [];
                     $currentProposal = $proposal->source_revision === $selected->source_revision && $selected->revision === $selectedRevision;
                     $canCorrect = $currentProposal && !in_array($proposal->status, ['applied', 'stale'], true) && (!$proposal->inquiry || in_array($proposal->inquiry->status, ['new', 'verified'], true));
                     $positionConfirmed = !empty($payload['review_confirmation']['actor_id']) && ($payload['review_confirmation']['source_revision'] ?? null) === $selected->source_revision;
-                    $directPath = ($payload['business_path'] ?? 'inquiry') === 'direct_order';
                 @endphp
-                <article class="rt-intake-drawer__position" wire:key="drawer-position-{{ $proposal->id }}-{{ $proposal->revision }}" data-intake-drawer-position="{{ $proposal->id }}">
-                    <div class="rt-intake-drawer__position-header"><h3>Leistung {{ $proposal->position_index + 1 }}</h3>
-                        @if(($edit = $drawerState['positionEdit'] ?? null) && !$edit['disabled'])
-                            <x-ui.buttons.button-basic type="button" size="sm" wire:click="{{ $edit['action'] }}" wire:loading.attr="disabled" data-intake-edit-position="{{ $proposal->id }}"><i class="far fa-pen" aria-hidden="true"></i>{{ $edit['label'] }}</x-ui.buttons.button-basic>
-                        @endif
-                    </div>
-                    <h4>{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}</h4>
-
+                <header class="rt-intake-drawer__position-header">
+                    @if($currentProposals->count() > 1)
+                        <div class="rt-intake-drawer__position-picker">
+                            <x-ui.forms.label :for="'intake-drawer-position-'.$this->getId()" value="Leistung" />
+                            <x-ui.forms.select :id="'intake-drawer-position-'.$this->getId()" action="selectDrawerPosition" :value="$drawerState['activeProposalId']" :confirm-selection="true" :disabled="$editingProposalId !== null || $planningProposalId !== null || $drawerState['stale'] || $drawerState['customerDirty']">
+                                @foreach($currentProposals as $option)<option value="{{ $option->id }}" @selected($drawerState['activeProposalId'] === $option->id)>{{ $option->position_index + 1 }} · {{ $option->payload['demand']['title'] ?? 'Leistung prüfen' }}</option>@endforeach
+                            </x-ui.forms.select>
+                        </div>
+                    @else
+                        <div><span class="rt-intake-drawer__eyebrow">Leistung {{ $proposal->position_index + 1 }}</span><h3>{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}</h3></div>
+                    @endif
+                    @if(($edit = $drawerState['positionEdit'] ?? null) && !$edit['disabled'])
+                        <x-ui.buttons.button-basic type="button" size="sm" wire:click="{{ $edit['action'] }}" wire:loading.attr="disabled" data-intake-edit-position="{{ $proposal->id }}" :aria-label="$edit['label']" :title="$edit['label']"><i class="far fa-pen" aria-hidden="true"></i><span>{{ $edit['label'] }}</span></x-ui.buttons.button-basic>
+                    @endif
+                </header>
+                <article class="rt-intake-drawer__position" aria-label="{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}" wire:key="drawer-position-{{ $proposal->id }}-{{ $proposal->revision }}" data-intake-drawer-position="{{ $proposal->id }}">
                     @if($editingProposalId === $proposal->id && $canCorrect)
                         <div class="rt-intake-drawer__form">@include('livewire.operations.partials.ai-intake-position-form')</div>
                     @else
@@ -56,27 +58,36 @@
                     @if($proposal->inquiry && $planningProposalId === $proposal->id)@include('livewire.operations.partials.ai-intake-planning')@endif
 
                 </article>
-            @endforeach
-            @if($currentProposals->isEmpty() && !$manualEditorOpen)
-                @if($selected->processed_source_revision === $selected->source_revision && is_array($selected->analysis['positions'] ?? null) && !empty($selected->analysis['positions']))
-                    @foreach($selected->analysis['positions'] as $index => $position)
-                        @continue(!is_array($position))
-                        <article class="rt-intake-drawer__position" data-ai-intake-analysis-preview wire:key="drawer-analysis-{{ $selected->id }}-{{ $selected->source_revision }}-{{ $index }}">
-                            <div class="rt-intake-drawer__position-header"><h3>Position {{ $index + 1 }}</h3><span class="rt-intake-drawer__meta">Erkannte Angaben</span></div>
-                            <h4>{{ $position['title'] ?? 'Leistung prüfen' }}</h4>
+            @elseif($analysisPositions->isNotEmpty())
+                <div class="rt-intake-drawer__previews" wire:key="drawer-previews-{{ $selected->id }}-{{ $selected->source_revision }}-{{ $analysisPositions->count() }}" x-data="{ preview: '0' }">
+                    @if($analysisPositions->count() > 1)
+                        <label class="rt-intake-drawer__position-picker">
+                            <span>Erkannte Position</span>
+                            <select class="rt-ui-field-control" x-model="preview">
+                                @foreach($analysisPositions as $index => $position)
+                                    <option value="{{ $index }}">{{ $index + 1 }} · {{ $position['title'] ?? 'Leistung prüfen' }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+                    @foreach($analysisPositions as $index => $position)
+                        <article class="rt-intake-drawer__position" data-ai-intake-analysis-preview
+                            wire:key="drawer-analysis-{{ $selected->id }}-{{ $selected->source_revision }}-{{ $index }}"
+                            x-show="preview === @js((string) $index)" @if(!$loop->first) x-cloak @endif>
+                            @if($analysisPositions->count() === 1)
+                                <header class="rt-intake-drawer__position-header"><div><span class="rt-intake-drawer__eyebrow">Erkannte Position</span><h3>{{ $position['title'] ?? 'Leistung prüfen' }}</h3></div></header>
+                            @endif
                             @php $visual = \App\Support\Operations\AiIntakeVisualContext::forDemand($position); @endphp
                             <x-operations.intake.visuals :visual="$visual" :identity="'analysis-'.$selected->id.'-'.$index" />
                             <x-operations.intake.facts :activities="$activityCatalog ?? []" class="rt-intake-drawer__facts" :demand="$position" variant="drawer" :assumptions="$position['assumptions'] ?? []" />
                         </article>
                     @endforeach
-                @else
-                    <div class="rt-intake-drawer__empty"><h3>Noch keine Positionen</h3><p class="ops-muted">Angaben direkt per Formular erfassen. AI-Assist kann bei Bedarf unterstützen.</p></div>
-                @endif
+                </div>
+            @elseif($currentProposals->isEmpty())
+                <div class="rt-intake-drawer__empty"><h3>Noch keine Positionen</h3><p class="ops-muted">Angaben direkt per Formular erfassen. AI-Assist kann bei Bedarf unterstützen.</p></div>
             @endif
         </section>
 
-        @php $historicalReferences = $selected->proposals->filter(fn ($proposal) => ($proposal->source_revision !== $selected->source_revision || $proposal->status === 'stale') && $proposal->inquiry)->unique('inquiry_id'); @endphp
-        @if($historicalReferences->isNotEmpty())<details class="rt-intake-drawer__disclosure"><summary>Frühere Anfragen</summary><div class="rt-intake-drawer__disclosure-content"><p class="ops-muted">Verknüpfungen aus früheren Prüfständen.</p>@foreach($historicalReferences as $reference)<x-ui.buttons.button-basic mode="link" :href="\App\Support\Operations\OperationsPages::url('cases',['view'=>'inbox','inquiry'=>$reference->inquiry_id])" data-no-navigate>Native Anfrage {{ $reference->inquiry->number }} öffnen</x-ui.buttons.button-basic>@endforeach</div></details>@endif
         @endif
     @endif
 </section>

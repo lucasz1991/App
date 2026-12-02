@@ -27,17 +27,19 @@
         <x-operations.panel.tabs class="rt-intake-drawer__tabs" label="Eingang bearbeiten" :id-prefix="'intake-drawer-'.$this->getId()" action="setDetailTab" model="detailTab" :active="$detailTab" :tabs="['review' => ['label' => 'Bearbeiten', 'icon' => 'far fa-pen'], 'sources' => ['label' => 'Original & Anlagen', 'compactLabel' => 'Original', 'icon' => 'far fa-paperclip'], 'communication' => ['label' => 'Verlauf', 'icon' => 'far fa-history'], 'details' => ['label' => 'Prüfen', 'icon' => 'far fa-clipboard-check']]" />
     </div>
 
-    <header class="rt-intake-drawer__context">
-        <p class="rt-intake-drawer__meta">AI-{{ str_pad((string) $selected->id, 6, '0', STR_PAD_LEFT) }} · {{ ['email' => 'E-Mail', 'manual' => 'Formular', 'text' => 'Text', 'file' => 'Datei', 'audio' => 'Sprachaufnahme'][$selected->source_type] ?? 'Eingang' }}@if($selected->created_at) · {{ $selected->created_at->timezone('Europe/Berlin')->format('d.m.Y, H:i') }}@endif</p>
-        <h2 class="rt-intake-drawer__title" tabindex="-1" data-intake-drawer-heading>{{ $selected->title ?: 'Eingang prüfen' }}</h2>
-        <section class="rt-intake-drawer__customer" data-intake-customer-assignment aria-label="Kunde">
-            <span class="rt-intake-drawer__customer-avatar" aria-hidden="true"><i class="far fa-building"></i></span>
-            <div class="rt-intake-drawer__customer-identity"><span>Kunde</span><strong>{{ $selected->customer?->company_name ?: 'Noch nicht zugeordnet' }}</strong></div>
-        </section>
-    </header>
+    <div class="rt-intake-drawer__workspace">
+        <header class="rt-intake-drawer__context">
+            <p class="rt-intake-drawer__meta">AI-{{ str_pad((string) $selected->id, 6, '0', STR_PAD_LEFT) }} · {{ ['email' => 'E-Mail', 'manual' => 'Formular', 'text' => 'Text', 'file' => 'Datei', 'audio' => 'Sprachaufnahme'][$selected->source_type] ?? 'Eingang' }}@if($selected->created_at) · {{ $selected->created_at->timezone('Europe/Berlin')->format('d.m.Y, H:i') }}@endif</p>
+            <h2 class="rt-intake-drawer__title" tabindex="-1" data-intake-drawer-heading>{{ $selected->title ?: 'Eingang prüfen' }}</h2>
+            <section class="rt-intake-drawer__customer" data-intake-customer-assignment aria-label="Kunde">
+                <span class="rt-intake-drawer__customer-avatar" aria-hidden="true"><i class="far fa-building"></i></span>
+                <div class="rt-intake-drawer__customer-identity"><span>Kunde</span><strong>{{ $selected->customer?->company_name ?: 'Noch nicht zugeordnet' }}</strong></div>
+            </section>
+        </header>
 
-    @include('livewire.operations.partials.ai-intake-drawer-review')
-    @include('livewire.operations.partials.ai-intake-drawer-details')
-    @include('livewire.operations.partials.ai-intake-drawer-sources')
-    @include('livewire.operations.partials.ai-intake-drawer-communication')
+        @include('livewire.operations.partials.ai-intake-drawer-review')
+        @include('livewire.operations.partials.ai-intake-drawer-details')
+        @include('livewire.operations.partials.ai-intake-drawer-sources')
+        @include('livewire.operations.partials.ai-intake-drawer-communication')
+    </div>
 </div>

@@ -116,6 +116,8 @@ final class AiIntakeVisualContextTest extends TestCase
         $this->assertStringContainsString('stroke-dasharray="120 720" transform="rotate(30)"', $html);
         $this->assertStringContainsString('wire:key="intake-location-', $html);
         $this->assertStringContainsString('Berlin · Stadtmitte · ungefähr', $html);
-        $this->assertStringContainsString('16:00–18:00', $html);
+        $this->assertStringContainsString('16:00–18:00', strip_tags($html));
+        $this->assertStringContainsString('datetime="2026-10-13T16:00:00+02:00"', $html);
+        $this->assertStringContainsString('datetime="2026-10-13T18:00:00+02:00"', $html);
     }
 }

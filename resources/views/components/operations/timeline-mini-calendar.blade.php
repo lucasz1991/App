@@ -22,6 +22,10 @@
     </div>
     @if($variant === 'intake' && $timeLabel)
         <figcaption class="rt-intake-visuals__time" title="{{ $timeTitle }}" aria-hidden="true"><i class="far fa-clock" aria-hidden="true"></i><span>{{ $timeLabel }}</span></figcaption>
+    @elseif($variant === 'intake')
+        <figcaption class="rt-event-mini-calendar__range" title="{{ $calendar['range_label'] }}" aria-hidden="true">
+            <time datetime="{{ $start->toDateString() }}">{{ $start->copy()->locale('de')->translatedFormat('D, d.m.Y') }}</time>
+        </figcaption>
     @else
         <figcaption class="rt-event-mini-calendar__range" aria-hidden="true">{{ $calendar['range_label'] }}</figcaption>
     @endif
