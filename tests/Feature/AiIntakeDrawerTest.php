@@ -178,7 +178,7 @@ class AiIntakeDrawerTest extends TestCase
             'analysis' => ['positions' => [$this->demand(), ['title' => 'Termin ausstehend']]]]);
         $component = $this->drawer($source);
         $dom = $this->dom($component->html());
-        $this->assertSame(2, $dom->query('//*[@data-intake-drawer]//select[@x-model="preview"]/option')->length);
+        $this->assertSame(2, $dom->query('//*[@data-intake-drawer]//*[@role="radiogroup"]//button[@role="radio"]')->length);
         $previews = $dom->query('//*[@data-ai-intake-analysis-preview and @x-show]');
         $this->assertSame(2, $previews->length);
         $this->assertSame(1, $dom->query('.//*[@data-date="2027-05-13" and contains(@class,"is-start")]', $previews->item(0))->length);
@@ -486,7 +486,10 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertContains("confirmDrawerPosition('inquiry',{$firstId})", $commands);
         $this->assertContains("confirmDrawerPosition('direct_order',{$firstId})", $commands);
         $this->assertContains('openAssist', $commands);
-        $this->assertStringContainsString('selectDrawerPosition', $dom->evaluate('string(//*[@data-intake-drawer]//*[@data-rt-custom-select]/@x-data)'));
+        $choices = $dom->query('//*[@data-intake-drawer]//*[@role="radiogroup"]//button[@role="radio"]');
+        $this->assertCount(2, $choices);
+        $this->assertSame('true', $choices->item(0)->getAttribute('aria-checked'));
+        $this->assertSame("selectDrawerPosition({$secondId})", $choices->item(1)->getAttribute('wire:click'));
         $component->call('selectDrawerPosition', $proposals[1]->id)->assertHasNoErrors()
             ->assertSet('drawerProposalId', $proposals[1]->id)
             ->assertViewHas('drawerState', fn ($state) => $state['activeProposalId'] === $secondId

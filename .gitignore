@@ -400,6 +400,7 @@ __pycache__/
 !/tests/Frontend/outlook-u2e-bundle-version.test.js
 
 !/tests/Unit/AiIntakeVisualContextTest.php
+!/tests/Unit/IntakePositionLabelsTest.php
 !/tests/Frontend/intake-location-map.test.js
 !/tests/Feature/DropboxSourceAndContactSafetyTest.php
 !/tests/Feature/DropboxQualificationEvidenceTest.php

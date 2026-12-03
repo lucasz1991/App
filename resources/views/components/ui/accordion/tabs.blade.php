@@ -17,8 +17,49 @@
     // The existing pill rail stays the default for all current callers.
     'appearance' => 'pill',
     'allTabs' => false,
+    'selectionOnly' => false,
 ])
 
+@if($selectionOnly)
+    {{-- An externally controlled selection uses the profile rail without coupling a swipe to the content. --}}
+    <div {{ $attributes->class('rt-tabs-shell rt-tabs-v2 rt-selection-rail') }} data-rt-tabs-root data-no-sidebar-swipe
+        role="radiogroup" aria-label="{{ $ariaLabel }}" aria-orientation="horizontal"
+        x-data="{
+            observer: null, sizeObserver: null, last: null,
+            init() {
+                this.observer = new MutationObserver(() => this.reveal());
+                this.observer.observe(this.$el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-checked'] });
+                this.sizeObserver = new ResizeObserver(() => this.reveal(true));
+                this.sizeObserver.observe(this.$el);
+            },
+            destroy() { this.observer?.disconnect(); this.sizeObserver?.disconnect(); },
+            reveal(resized = false) {
+                const rail = this.$refs.rail, active = rail?.querySelector('[aria-checked=true]');
+                if (!active || !rail.clientWidth || (!resized && active === this.last)) return;
+                this.last = active;
+                const box = active.getBoundingClientRect(), viewport = rail.getBoundingClientRect();
+                if (box.left < viewport.left) rail.scrollLeft += box.left - viewport.left;
+                else if (box.right > viewport.right) rail.scrollLeft += box.right - viewport.right;
+            },
+            navigate(event) {
+                if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
+                event.preventDefault(); event.stopPropagation();
+                if (this.$el.hasAttribute('aria-busy')) return;
+                const items = Array.from(this.$refs.rail.querySelectorAll('button:not(:disabled)'));
+                const index = items.indexOf(event.target);
+                if (index < 0) return;
+                let next;
+                if (event.key === 'Home') next = 0;
+                else if (event.key === 'End') next = items.length - 1;
+                else next = (index + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+                items[next].focus({preventScroll:true});
+                items[next].click();
+            }
+        }" x-on:keydown="navigate($event)"
+        x-on:click.capture="if ($el.hasAttribute('aria-busy')) { $event.preventDefault(); $event.stopImmediatePropagation() }">
+        <div class="rt-tabs-carousel" x-ref="rail"><div class="rt-tabs-carousel-track">{{ $slot }}</div></div>
+    </div>
+@else
 @php
     $firstKey = array_key_first($tabs);
     $initial = (string) ($default ?? $firstKey ?? 'tab-1');
@@ -227,3 +268,4 @@
         </div>
     </div>
 </div>
+@endif

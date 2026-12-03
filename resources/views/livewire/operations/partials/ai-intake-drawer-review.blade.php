@@ -18,7 +18,7 @@
         @endif
 
         @if(!$manualEditorOpen && !$customerEditorOpen)
-        <section class="rt-intake-drawer__positions" aria-label="Positionen und Planungsvorschläge" wire:loading.attr="inert" wire:target="selectDrawerPosition">
+        <section class="rt-intake-drawer__positions" aria-label="Positionen und Planungsvorschläge">
             @if($proposal = $currentProposals->firstWhere('id', $drawerState['activeProposalId']))
                 @php
                     $payload = $proposal->payload ?? [];
@@ -28,12 +28,9 @@
                 @endphp
                 <header class="rt-intake-drawer__position-header">
                     @if($currentProposals->count() > 1)
-                        <div class="rt-intake-drawer__position-picker">
-                            <x-ui.forms.label :for="'intake-drawer-position-'.$this->getId()" value="Leistung" />
-                            <x-ui.forms.select :id="'intake-drawer-position-'.$this->getId()" action="selectDrawerPosition" :value="$drawerState['activeProposalId']" :confirm-selection="true" :disabled="$editingProposalId !== null || $planningProposalId !== null || $drawerState['stale'] || $drawerState['customerDirty']">
-                                @foreach($currentProposals as $option)<option value="{{ $option->id }}" @selected($drawerState['activeProposalId'] === $option->id)>{{ $option->position_index + 1 }} · {{ $option->payload['demand']['title'] ?? 'Leistung prüfen' }}</option>@endforeach
-                            </x-ui.forms.select>
-                        </div>
+                        <x-operations.intake.position-rail :identity="'proposals-'.$selected->id"
+                            :demands="$currentProposals->mapWithKeys(fn ($item) => [$item->id => $item->payload['demand'] ?? []])->all()"
+                            :active="$proposal->id" :disabled="$editingProposalId !== null || $planningProposalId !== null || $drawerState['stale'] || $drawerState['customerDirty']" />
                     @else
                         <div><span class="rt-intake-drawer__eyebrow">Leistung {{ $proposal->position_index + 1 }}</span><h3>{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}</h3></div>
                     @endif
@@ -41,7 +38,7 @@
                         <x-ui.buttons.button-basic type="button" size="sm" wire:click="{{ $edit['action'] }}" wire:loading.attr="disabled" data-intake-edit-position="{{ $proposal->id }}" :aria-label="$edit['label']" :title="$edit['label']"><i class="far fa-pen" aria-hidden="true"></i><span>{{ $edit['label'] }}</span></x-ui.buttons.button-basic>
                     @endif
                 </header>
-                <article class="rt-intake-drawer__position" aria-label="{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}" wire:key="drawer-position-{{ $proposal->id }}-{{ $proposal->revision }}" data-intake-drawer-position="{{ $proposal->id }}">
+                <article class="rt-intake-drawer__position" aria-label="{{ $payload['demand']['title'] ?? 'Leistung prüfen' }}" wire:key="drawer-position-{{ $proposal->id }}-{{ $proposal->revision }}" data-intake-drawer-position="{{ $proposal->id }}" wire:loading.attr="inert" wire:target="selectDrawerPosition">
                     @if($editingProposalId === $proposal->id && $canCorrect)
                         <div class="rt-intake-drawer__form">@include('livewire.operations.partials.ai-intake-position-form')</div>
                     @else
@@ -61,14 +58,7 @@
             @elseif($analysisPositions->isNotEmpty())
                 <div class="rt-intake-drawer__previews" wire:key="drawer-previews-{{ $selected->id }}-{{ $selected->source_revision }}-{{ $analysisPositions->count() }}" x-data="{ preview: '0' }">
                     @if($analysisPositions->count() > 1)
-                        <label class="rt-intake-drawer__position-picker">
-                            <span>Erkannte Position</span>
-                            <select class="rt-ui-field-control" x-model="preview">
-                                @foreach($analysisPositions as $index => $position)
-                                    <option value="{{ $index }}">{{ $index + 1 }} · {{ $position['title'] ?? 'Leistung prüfen' }}</option>
-                                @endforeach
-                            </select>
-                        </label>
+                        <x-operations.intake.position-rail :identity="'preview-'.$selected->id" :demands="$analysisPositions->all()" :active="0" :preview-only="true" />
                     @endif
                     @foreach($analysisPositions as $index => $position)
                         <article class="rt-intake-drawer__position" data-ai-intake-analysis-preview
