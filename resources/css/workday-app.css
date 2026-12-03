@@ -56,9 +56,19 @@
 
 @media (max-width: 767.98px) {
     .rt-shell-topbar:has([data-workday-navigation]) .rt-shell-page-title-host { max-width: 165px; }
-    /* Reserve the native 56px safe-area dock inside the existing viewport. */
+    /* Use the dock's fixed viewport edge, including the home indicator.
+       On iOS the full-screen viewport units can exceed this visible frame. */
+    html:has(.rt-viewport-layout .rt-workday-page) { height: auto; }
+    body:has(.rt-viewport-layout .rt-workday-page) {
+        position: fixed;
+        inset: 0;
+        height: auto;
+    }
+    #main-content.rt-viewport-layout:has(.rt-workday-page) {
+        height: calc(100% - max(var(--rt-area-menu-height, env(safe-area-inset-bottom, 0px)), var(--rt-keyboard-inset, 0px)));
+    }
     .rt-viewport-layout:has(.rt-workday-page) .rt-page-content {
-        padding: 12px 12px calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 12px !important;
     }
     .rt-workday-page { gap: 8px; }
     .rt-workday-page .rt-workday-screen { gap: 14px; padding: 2px 2px 14px; }
@@ -165,7 +175,7 @@
 /* Low height and zoom retain an accessible inner reflow reserve, never clipped content. */
 @media (max-width: 767.98px) and (max-height: 600px) {
     .rt-workday-page .rt-workday-screen { overflow-y: auto; }
-    .rt-workday-page .rt-today.rt-workday-overview-page { display: flex; flex: 0 0 auto; height: auto; }
+    .rt-workday-page .rt-today.rt-workday-overview-page { display: flex; flex: 0 0 auto; flex-direction: column; height: auto; }
     .rt-workday-page .rt-today > [data-workday-actions] { max-height: none; overflow: visible; }
     .rt-workday-page [data-personal-calendar], .rt-workday-page [data-personal-requests], .rt-workday-page [data-personal-time-review] { flex: 0 0 auto; height: auto; }
     .rt-workday-screen .rt-viewport-pager__viewport { max-height: 280px; min-height: 80px; }

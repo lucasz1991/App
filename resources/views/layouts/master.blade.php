@@ -94,8 +94,8 @@
         ])>
             <div class="main-content group-data-[sidebar-size=sm]:ml-[70px]">
                 <div @class([
-                    'relative isolate min-h-screen page-content rt-app-page-frame bg-rt-canvas shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] dark:bg-rt-dark-canvas dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
-                    'flex flex-col' => ! $viewportMode,
+                    'relative isolate page-content rt-app-page-frame bg-rt-canvas shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] dark:bg-rt-dark-canvas dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
+                    'min-h-screen flex flex-col' => ! $viewportMode,
                 ])>
                     @persist('railtime-shell-ambient')
                         <div class="rt-shell-ambient" data-rt-shell-ambient aria-hidden="true">

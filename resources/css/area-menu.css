@@ -45,6 +45,9 @@
 .rt-area-menu.rt-multi-toggle[data-toggle-labels] .rt-multi-toggle__button.rt-ui-button { flex: 0 0 44px; width: 44px; padding: 0 !important; }
 
 @media (max-width: 767.98px) {
+    body:has([data-area-menu]) {
+        --rt-area-menu-height: calc(56px + env(safe-area-inset-bottom, 0px));
+    }
     /* A blurred fixed ancestor would contain the bottom dock inside the topbar. */
     .rt-shell-topbar:has([data-area-menu]) { backdrop-filter: none; -webkit-backdrop-filter: none; }
     .rt-shell-planning-navigation .rt-area-menu.rt-multi-toggle,
@@ -58,7 +61,7 @@
         overflow-y: hidden;
         width: 100%;
         max-width: none;
-        height: calc(56px + env(safe-area-inset-bottom, 0px));
+        height: var(--rt-area-menu-height);
         margin: 0;
         gap: 0;
         padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px));
@@ -88,7 +91,7 @@
     .rt-area-menu.rt-multi-toggle .rt-multi-toggle__button.rt-ui-button:is([aria-current='page'], [aria-pressed='true']) { color: var(--rt-shell-accent) !important; background: color-mix(in srgb, var(--rt-shell-accent) 9%, var(--rt-shell-surface-solid)) !important; }
     .rt-area-menu.rt-multi-toggle[data-area-indicator-ready] .rt-multi-toggle__button.rt-ui-button:is([aria-current='page'], [aria-pressed='true']) { background: transparent !important; }
     .rt-area-menu.rt-multi-toggle[data-area-indicator-ready] .rt-multi-toggle__button.rt-ui-button:is([aria-current='page'], [aria-pressed='true']) { color: var(--rt-shell-muted) !important; }
-    body:has([data-area-menu]) #main-content { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; }
+    body:has([data-area-menu]) #main-content { padding-bottom: calc(var(--rt-area-menu-height) + 8px) !important; }
     body:has([data-area-menu]) .rt-ai-assist__stage { bottom: calc(max(var(--ai-assist-launcher-bottom, 68px), calc(68px + env(safe-area-inset-bottom, 0px))) + var(--rt-floating-launcher-lift, 16px)); }
     body:has([data-area-menu]) .rt-chatbot__pet-stage { bottom: calc(68px + env(safe-area-inset-bottom, 0px) + var(--rt-floating-launcher-lift, 16px)); }
     /* The topbar no longer needs six compressed mobile targets next to its tools. */

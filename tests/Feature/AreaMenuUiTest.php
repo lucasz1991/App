@@ -64,7 +64,8 @@ class AreaMenuUiTest extends TestCase
         $this->assertStringContainsString('body:has([data-area-menu]) #main-content', $css);
         $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $css);
         $this->assertStringContainsString('transition: transform 280ms', $css);
-        $this->assertStringContainsString('height: calc(56px + env(safe-area-inset-bottom', $css);
+        $this->assertStringContainsString('--rt-area-menu-height: calc(56px + env(safe-area-inset-bottom', $css);
+        $this->assertStringContainsString('height: var(--rt-area-menu-height);', $css);
         $this->assertStringContainsString('min-height: 44px;', $css);
     }
 
