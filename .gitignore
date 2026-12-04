@@ -212,6 +212,7 @@ auth.json
 !/tests/Feature/ShiftAssignmentExceptionTest.php
 !/tests/Feature/ShiftStaffingPanelTest.php
 !/tests/Frontend/staff-timeline.test.js
+!/tests/Frontend/staff-timeline-pages.test.js
 !/tests/Frontend/staff-timeline-motion.test.js
 !/tests/Frontend/staff-timeline-reveal.test.js
 !/tests/Frontend/timeline-cell-status.test.js

@@ -131,7 +131,7 @@ class TimelineCellStatusUiTest extends TestCase
         $this->assertStringContainsString('.dark .rt-timeline-cell-action[data-fit=\'blocked\'], .dark .rt-timeline-cell-action[data-fit=\'error\']', $styles);
         $this->assertStringContainsString('animation: rt-timeline-loading-spin', $styles);
         $this->assertMatchesRegularExpression('/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.rt-timeline-cell-action\[data-fit=\'checking\'\] \.rt-timeline-cell-status > i\s*\{\s*animation:\s*none;/', $styles);
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php')) . file_get_contents(resource_path('views/livewire/operations/partials/staff-timeline-rows.blade.php'));
         // Seit f57b5dbf sind die öffnenden Handler gesperrt, solange der Fensterinhalt nachlädt; es bleibt je ein delegierter Handler.
         foreach (['x-on:click="if (!windowContentLoading) openPlanner($event)"', 'x-on:pointerover="if (!windowContentLoading) hoverCell($event)"', 'x-on:pointerout="leaveCell($event)"', 'x-on:focusin="if (!windowContentLoading) hoverCell($event)"', 'x-on:focusout="leaveCell($event)"'] as $handler) {
             $this->assertSame(1, substr_count($view, $handler));
@@ -140,7 +140,7 @@ class TimelineCellStatusUiTest extends TestCase
             $this->assertSame($count, substr_count($view, $call));
         }
         // Der passive Scroll-Handler aktualisiert seit e007704a zusätzlich die Fokus-Vorschau.
-        $this->assertStringContainsString('x-on:scroll.passive="syncHorizontal($event.target); refreshFocusPreview()"', $view);
+        $this->assertStringContainsString('x-on:scroll.passive="noteTimelineScroll($event); if ($event.target.scrollLeft !== lastScrollLeft) syncHorizontal($event.target); refreshFocusPreview()"', $view);
         $this->assertSame(1, substr_count($view, 'x-on:scroll.passive='));
         $this->assertStringNotContainsString('x-on:pointerover.prevent', $view);
         $this->assertStringNotContainsString('x-on:touchmove.prevent', $view);

@@ -1,8 +1,12 @@
+import { bindStaffPages } from './staff-timeline-pages.js';
+
 // Fit a whole number of days beside the sticky employee column, including on phones.
 export function timelineDayWidth(available, minimum, count, zoom = null) {
     const days = Math.max(1, count);
+    // With classic scrollbars, a compact 320px plan has room for two 104px days.
+    const minimumWeekDays = available >= 208 ? 2 : 1;
     const visible = zoom === 'day' ? 1 : zoom === 'week'
-        ? Math.min(days, 7, Math.max(1, Math.floor(available / 112)))
+        ? Math.min(days, 7, Math.max(minimumWeekDays, Math.floor(available / 112)))
         : Math.min(days, Math.max(1, Math.floor(available / minimum)));
     return Math.max(1, available / visible);
 }
@@ -324,27 +328,23 @@ function startStaffTimelineReveal(root, grid, body) {
     let state = contentReveals.get(root);
     if (!state) {
         const media = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
-        state = { seen: new WeakSet(), active: new Set(), media, reduce: null, axis: null };
+        state = { active: new Set(), media, reduce: null, axis: null };
         state.reduce = () => {
             if (media?.matches) [...state.active].forEach(batch => finishRevealBatch(state, batch));
         };
         media?.addEventListener?.('change', state.reduce);
         contentReveals.set(root, state);
     }
-    const unseen = [...grid.querySelectorAll('.rt-personnel-timeline-name, .rt-personnel-timeline-event')]
-        .filter(target => !state.seen.has(target));
-    unseen.forEach(target => state.seen.add(target));
-    const axis = `${root.dataset.timelineAxisFrom || root.dataset.timelineFrom || ''}:${root.dataset.timelineAxisUntil || root.dataset.timelineUntil || ''}`;
-    const windowChanged = state.axis !== null && state.axis !== axis;
-    state.axis = axis;
-    // Navigation data is already positioned on the stable scaffold. Replaying a
-    // multi-second row entrance here hides loaded duties and makes a morph jump.
-    if (windowChanged) {
-        [...state.active].forEach(batch => finishRevealBatch(state, batch));
+    const axis = root.dataset.timelineAxisFrom || root.dataset.timelineFrom || '';
+    if (state.axis !== null) {
+        if (state.axis !== axis) [...state.active].forEach(batch => finishRevealBatch(state, batch));
+        state.axis = axis;
         return;
     }
-    if (!unseen.length || !engine?.fromTo || state.media?.matches) return;
-    // The whole loaded page enters at once: a later page batch (infinite scroll) gets its own entrance.
+    state.axis = axis;
+    if (!engine?.fromTo || state.media?.matches) return;
+    // Only the opening view enters. Appended employees and duties appear at their final coordinates.
+    const unseen = [...grid.querySelectorAll('.rt-personnel-timeline-name, .rt-personnel-timeline-event')];
     const rendered = unseen.filter(target => {
         const rect = target.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0;
@@ -1175,6 +1175,9 @@ export function staffTimeline() {
             this.bindDayReveal();
             this.bindWindowCommits();
             this.bindWindowScrollbarIntent();
+            if (this.timelineElement.hasAttribute('data-staff-read-url')) {
+                this.pagesCleanup = bindStaffPages(this.timelineElement, this.$refs.timelineBody, this.$refs.timelineGrid, this.$wire);
+            }
             if (typeof window.Livewire?.hook === 'function') {
                 this.geometryCleanup = window.Livewire.hook('morph.updating', detail => this.preserveMorphGeometry(detail));
             }
@@ -1203,6 +1206,7 @@ export function staffTimeline() {
         },
         destroy() {
             this.windowDisposed = true;
+            this.pagesCleanup?.();
             this.cancelDistributionFocus();
             const state = windowNavigations.get(this.timelineElement);
             if (state) {

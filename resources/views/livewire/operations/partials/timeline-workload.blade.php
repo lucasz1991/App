@@ -2,7 +2,7 @@
     $workloadLabel = $workload['percent'] !== null ? $workload['percent'].' % verplant' : ($workload['target'] === 0 ? 'Kein Soll im Zeitraum' : 'Auslastung ohne Sollquote');
     $hours = static fn ($minutes) => number_format($minutes / 60, 1, ',', '.').' h';
 @endphp
-<x-ui.dropdown.anchor-dropdown align="left" width="80" :open-on-hover="true" :hover-open-delay="180" content-role="dialog" content-label="Auslastung von {{ $person->name }}" dropdown-id="timeline-workload-{{ $this->getId() }}-{{ $person->id }}" layer-group="staff-timeline-events" class="rt-timeline-workload-anchor" content-classes="bg-rt-surface text-rt-text dark:bg-rt-dark-surface dark:text-rt-dark-text">
+<x-ui.dropdown.anchor-dropdown :defer-panel="true" align="left" width="80" :open-on-hover="true" :hover-open-delay="180" content-role="dialog" content-label="Auslastung von {{ $person->name }}" dropdown-id="timeline-workload-{{ $timelineId }}-{{ $person->id }}" layer-group="staff-timeline-events" class="rt-timeline-workload-anchor" content-classes="bg-rt-surface text-rt-text dark:bg-rt-dark-surface dark:text-rt-dark-text">
     <x-slot:trigger>
         <button type="button" class="rt-timeline-workload" data-state="{{ $workload['state'] }}" data-target="{{ $workload['target'] === null ? 'unknown' : ($workload['target'] === 0 ? 'zero' : 'known') }}" aria-label="Auslastung {{ $person->name }}: {{ $workloadLabel }}. Details anzeigen">
             @if($workload['target'] === null)

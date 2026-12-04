@@ -2,6 +2,7 @@
 export function anchorDropdown(config) {
     return {
     open: false,
+    panelMounted: !config.deferPanel,
     pinned: false,
     externalAnchor: null,
     pointerOverTrigger: false,
@@ -129,6 +130,7 @@ export function anchorDropdown(config) {
       if (this.$refs.panel) {
         this.$refs.panel.style.visibility = 'hidden';
       }
+      this.panelMounted = true;
       this.open = true;
       this.$dispatch('dropdown-open');
       if (this.layerGroup) {

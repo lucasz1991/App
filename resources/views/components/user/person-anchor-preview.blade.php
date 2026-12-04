@@ -13,6 +13,7 @@
     'showEmail' => true,
     'size' => 10,
     'triggerClasses' => 'inline-flex',
+    'deferPanel' => false,
 ])
 
 @php
@@ -33,6 +34,7 @@
     content-role="dialog"
     content-classes="bg-rt-surface text-rt-text dark:bg-rt-dark-surface dark:text-rt-dark-text"
     :trigger-classes="$triggerClasses"
+    :defer-panel="$deferPanel"
     data-person-anchor-preview
 >
     <x-slot:trigger>

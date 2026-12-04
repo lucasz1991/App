@@ -31,16 +31,17 @@ use App\Support\Routing\TomTomSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Reactive;
-use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
@@ -73,6 +74,9 @@ class StaffTimeline extends Component
 
     #[Locked]
     public string $renderedPeriod = '';
+
+    #[Locked]
+    public int $readerId = 0;
 
     public string $search = '';
 
@@ -190,10 +194,16 @@ class StaffTimeline extends Component
         return true;
     }
 
-    #[Renderless]
     public function previewCell(int $userId, string $date): array
     {
         $this->ensurePlanning();
+        // Older tabs still call this Livewire action. Only a sole read may suppress rendering.
+        $components = request()->input('components', []);
+        if (is_array($components) && count($components) === 1 && is_array($components[0]['calls'] ?? null)
+            && empty($components[0]['updates'])
+            && array_column($components[0]['calls'] ?? [], 'method') === ['previewCell']) {
+            $this->skipRender();
+        }
         $choices = $this->availableCellChoices($userId, $date);
         if ($choices === null) {
             return ['state' => 'blocked', 'label' => 'Nicht einteilbar', 'detail' => self::UNASSIGNABLE_PERSON_MESSAGE];
@@ -447,6 +457,7 @@ class StaffTimeline extends Component
 
     public function mount(): void
     {
+        $this->readerId = (int) auth()->id();
         $this->renderedPeriod = $this->from.'|'.$this->until;
         $this->resetPage('staffPage');
         // Mit offenem Seitenpanel geöffnet: erst den Plan zeigen, Vorschläge im Folgeaufruf.
@@ -578,6 +589,20 @@ class StaffTimeline extends Component
 
     public function render()
     {
+        return $this->timelineView();
+    }
+
+    /** Fetching a page is read-only. Replaying a cursor returns the same slice. */
+    public function staffRowsAfter(string $name, int $id): array
+    {
+        abort_unless($id > 0 && mb_strlen($name) <= 255, 422);
+        $view = $this->timelineView(new Cursor(['name' => $name, 'id' => $id]));
+
+        return ['html' => $view->render(), 'next' => $view->getData()['nextStaffCursor']];
+    }
+
+    private function timelineView(?Cursor $after = null): View
+    {
         OperationsAccess::authorize(auth()->user(), $this->absencesOnly ? 'operations.absences.review' : 'operations.manage');
         OperationsAccess::requireReady();
         $this->synchronizePeriodContext();
@@ -603,11 +628,18 @@ class StaffTimeline extends Component
         $axisFrom = $windowBuffered ? $from->subDays(3)->max(CarbonImmutable::parse('0001-01-01', $zone)) : $from;
         $axisUntil = $windowBuffered ? $until->addDays(3)->min(CarbonImmutable::parse('9999-12-31', $zone)->addDay()) : $until;
         $staffQuery = $this->staffQuery($from, $until);
-        $staffTotal = (clone $staffQuery)->count();
+        $columns = ['id', 'name', 'email', 'status', 'current_team_id', 'profile_photo_path'];
         $currentBlock = max(1, $this->getPage('staffPage'));
-        $maxBlocks = max(1, (int) ceil($staffTotal / self::INITIAL_BATCH_SIZE));
-        $visibleLimit = self::INITIAL_BATCH_SIZE * min($currentBlock, $maxBlocks);
-        $users = $staffQuery->paginate($visibleLimit, ['id', 'name', 'email', 'status', 'current_team_id', 'profile_photo_path'], 'staffPage', 1, $staffTotal);
+        if ($after) {
+            $users = $staffQuery->cursorPaginate(self::INITIAL_BATCH_SIZE, $columns, 'staffCursor', $after);
+        } else {
+            // Normal Livewire updates must include every acknowledged page (e.g. after assigning a shift).
+            $staffTotal = (clone $staffQuery)->count();
+            $maxBlocks = max(1, (int) ceil($staffTotal / self::INITIAL_BATCH_SIZE));
+            $users = $staffQuery->paginate(self::INITIAL_BATCH_SIZE * min($currentBlock, $maxBlocks), $columns, 'staffPage', 1, $staffTotal);
+        }
+        $lastUser = $users->getCollection()->last();
+        $nextStaffCursor = $lastUser && $users->hasMorePages() ? ['name' => $lastUser->name, 'id' => $lastUser->id] : null;
         $assignableUsers = $this->planningEnabled && ! $this->absencesOnly && $users->isNotEmpty()
             ? User::dutyStaff()->whereKey($users->getCollection()->modelKeys())->pluck('id')->flip()
             : collect();
@@ -626,14 +658,6 @@ class StaffTimeline extends Component
         for ($day = $from; $day->lt($until); $day = $day->addDay()) {
             $days->push($day);
         }
-        $dayAttention = $this->planningEnabled && ! $this->absencesOnly ? $this->dayAttention($days) : [];
-        $timelineRoleOptions = $this->planningEnabled && ! $this->absencesOnly ? $this->timelineRoleOptions($axisFrom, $axisUntil) : [];
-        $timelineShiftStatusOptions = collect(ShiftStatus::cases())->reject(fn (ShiftStatus $status) => $status === ShiftStatus::Cancelled)
-            ->map(fn (ShiftStatus $status) => ['value' => $status->value, 'label' => $status->label()])->values()->all();
-        $timelineAssignmentStatusOptions = collect(ShiftAssignmentStatus::cases())->filter(fn (ShiftAssignmentStatus $status) => $status->blocksAvailability() || $status === ShiftAssignmentStatus::Reported)
-            ->map(fn (ShiftAssignmentStatus $status) => ['value' => $status->value, 'label' => $status->label()])->values()->all();
-        $timelineFilterCount = (int) filled(trim($this->search)) + (int) ($this->staffPresence !== 'all') + (int) ($this->shiftRole !== 'all')
-            + (int) ($this->shiftStatus !== 'all') + (int) ($this->assignmentStatusFilter !== 'all');
         $workloads = $this->planningEnabled && ! $this->absencesOnly
             ? app(TimelineWorkloadService::class)->forRows($users->getCollection(), $blockingAssignments,
                 $absences->map(fn ($items) => $items->filter(fn ($absence) => $absence->starts_at->lt($selectedUntil) && $absence->ends_at->gt($selectedFrom))),
@@ -681,6 +705,27 @@ class StaffTimeline extends Component
             'urgency' => $proposal['urgency'], 'urgency_label' => $proposal['urgency_label'],
         ])));
         $focus = $this->focusData($days, $layout, $zone);
+        $timelineId = $this->getId();
+        $windowNavigation = (bool) $windowBuffered;
+        $personViewer = auth()->user();
+        $personCanUseQuickActions = $this->planningEnabled && ! $this->absencesOnly && $personViewer->can('operations.manage');
+        $personCanMessage = $personCanUseQuickActions && $personViewer->can('users.messages.create');
+        $personCanViewProfile = $personCanUseQuickActions && $personViewer->canViewManagementDashboard() && $personViewer->can('employees.view');
+        $personCanStartCall = $personCanUseQuickActions && ($personViewer->isAdmin() || $personViewer->hasRbacPermission('calls.start'));
+        $rowData = compact('personViewer', 'personCanUseQuickActions', 'personCanMessage', 'personCanViewProfile', 'personCanStartCall', 'rows', 'days', 'workloads', 'proposalRows', 'focus', 'zone', 'selectedFrom', 'selectedUntil', 'timelineId', 'windowNavigation', 'nextStaffCursor')
+            + $this->only(['planningEnabled', 'absencesOnly', 'showSuggestions']);
+        if ($after) {
+            return view('livewire.operations.partials.staff-timeline-rows', $rowData);
+        }
+
+        $dayAttention = $this->planningEnabled && ! $this->absencesOnly ? $this->dayAttention($days) : [];
+        $timelineRoleOptions = $this->planningEnabled && ! $this->absencesOnly ? $this->timelineRoleOptions($axisFrom, $axisUntil) : [];
+        $timelineShiftStatusOptions = collect(ShiftStatus::cases())->reject(fn (ShiftStatus $status) => $status === ShiftStatus::Cancelled)
+            ->map(fn (ShiftStatus $status) => ['value' => $status->value, 'label' => $status->label()])->values()->all();
+        $timelineAssignmentStatusOptions = collect(ShiftAssignmentStatus::cases())->filter(fn (ShiftAssignmentStatus $status) => $status->blocksAvailability() || $status === ShiftAssignmentStatus::Reported)
+            ->map(fn (ShiftAssignmentStatus $status) => ['value' => $status->value, 'label' => $status->label()])->values()->all();
+        $timelineFilterCount = (int) filled(trim($this->search)) + (int) ($this->staffPresence !== 'all') + (int) ($this->shiftRole !== 'all')
+            + (int) ($this->shiftStatus !== 'all') + (int) ($this->assignmentStatusFilter !== 'all');
         $planningUser = $this->assignmentOpen && $this->planningUserId ? User::find($this->planningUserId) : null;
         $planningShift = $this->assignmentOpen && $this->planningShiftId ? Shift::with('order.customer')->find($this->planningShiftId) : null;
         $planningAssessment = $planningShift && $planningUser ? (app(PlanningTravelDisplay::class)->current($planningShift, collect([$planningUser]), $this->planningTravel[$planningShift->id] ?? [])[$planningUser->id] ?? []) : [];
@@ -693,7 +738,7 @@ class StaffTimeline extends Component
             'open' => max(0, $choice['shift']->required_staff - $choice['shift']->reserved_count), 'eligible' => $choice['eligible'], 'issues' => $choice['issues'], 'travel' => $choice['travel'],
         ]);
 
-        return view('livewire.operations.staff-timeline', compact('users', 'rows', 'days', 'selectedDays', 'selectedFrom', 'selectedUntil', 'axisFrom', 'axisUntil', 'zone', 'dayAttention', 'workloads', 'planningPreview', 'proposalRows', 'planningUser', 'planningShift', 'planningAssessment', 'choices', 'focus', 'timelineRoleOptions', 'timelineShiftStatusOptions', 'timelineAssignmentStatusOptions', 'timelineFilterCount'));
+        return view('livewire.operations.staff-timeline', $rowData + compact('users', 'currentBlock', 'selectedDays', 'axisFrom', 'axisUntil', 'dayAttention', 'planningPreview', 'planningUser', 'planningShift', 'planningAssessment', 'choices', 'timelineRoleOptions', 'timelineShiftStatusOptions', 'timelineAssignmentStatusOptions', 'timelineFilterCount'));
     }
 
     private function timelineRoleOptions(CarbonImmutable $from, CarbonImmutable $until): array
@@ -818,7 +863,7 @@ class StaffTimeline extends Component
             ->when(filled($this->search), fn ($query) => $query->where('name', 'like', '%'.mb_substr($this->search, 0, 100).'%'))
             ->when($this->staffPresence === 'assigned', fn (Builder $query) => $query->whereIn('id', $assigned()))
             ->when($this->staffPresence === 'unassigned', fn (Builder $query) => $query->whereNotIn('id', $assigned()))
-            ->orderBy('name');
+            ->orderBy('name')->orderBy('id');
 
         return $this->absencesOnly ? app(PersonnelScopeService::class)->applyUsers($query, auth()->user(), 'operations.absences.review') : $query;
     }

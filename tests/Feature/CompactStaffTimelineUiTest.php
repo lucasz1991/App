@@ -17,16 +17,16 @@ class CompactStaffTimelineUiTest extends TestCase
         $this->assertStringContainsString('overflow: hidden', $row);
         $this->assertStringNotContainsString('border-top:', $row);
         $this->assertStringContainsString('height: 0', $this->cssDeclarationsFor($css, '.rt-personnel-timeline-scrollbar'));
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $this->assertStringContainsString('x-ref="timelineScrollbar"', $view);
     }
 
     public function test_planning_timeline_loading_is_local_delayed_and_never_replaces_the_scrollport(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $this->assertStringContainsString('data-timeline-motion="{{ $planningEnabled && !$absencesOnly ? \'true\' : \'false\' }}"', $view);
-        $this->assertStringContainsString('wire:loading.delay.flex wire:target="search,staffPresence,shiftRole,shiftStatus,assignmentStatusFilter,resetTimelineFilters,loadMore,refreshPlanning,loadSuggestions"', $view);
+        $this->assertStringContainsString('wire:loading.delay.flex wire:target="search,staffPresence,shiftRole,shiftStatus,assignmentStatusFilter,resetTimelineFilters,refreshPlanning,loadSuggestions"', $view);
         $this->assertStringContainsString('class="rt-timeline-loading-indicator" style="display: none"', $view);
         $this->assertStringContainsString('role="status" aria-live="polite"', $view);
         $this->assertStringContainsString('pointer-events: none', $this->cssDeclarationsFor($css, '.rt-timeline-loading-indicator'));
@@ -88,14 +88,14 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_timeline_preserves_native_two_axis_scrolling_and_synchronized_header_and_footer(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $scrollport = $this->cssDeclarationsFor($css, '.rt-personnel-timeline-body');
 
         foreach (['min-height: 0', 'flex: 1 1 auto', 'overflow-x: hidden', 'overflow-y: auto', 'overscroll-behavior: contain'] as $declaration) {
             $this->assertStringContainsString($declaration, $scrollport);
         }
-        $this->assertMatchesRegularExpression('/class="rt-personnel-timeline-body snap-x snap-mandatory"[^>]+x-ref="timelineBody"[^>]+x-on:scroll.passive="syncHorizontal\(\$event.target\); refreshFocusPreview\(\)"/', $view);
+        $this->assertMatchesRegularExpression('/class="rt-personnel-timeline-body snap-x snap-mandatory"[^>]+x-ref="timelineBody"[^>]+x-on:scroll.passive="noteTimelineScroll\(\$event\); if \(\$event.target.scrollLeft !== lastScrollLeft\) syncHorizontal\(\$event.target\); refreshFocusPreview\(\)"/', $view);
         $this->assertStringContainsString('x-ref="timelineHeader"', $view);
         $this->assertStringContainsString('x-ref="timelineScrollbar" x-on:scroll="syncHorizontal($event.target)"', $view);
         $this->assertStringContainsString('data-no-sidebar-swipe', $view);
@@ -105,7 +105,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_personnel_header_keeps_a_named_keyboard_toggle_and_icon_when_its_visible_label_is_hidden(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $this->assertSame(1, preg_match('/<button\b[^>]*data-timeline-person-toggle[^>]*>.*?<\/button>/s', $view, $toggle));
         foreach ([
             'type="button"', 'x-on:click="togglePersonnelColumn()"',
@@ -147,14 +147,14 @@ class CompactStaffTimelineUiTest extends TestCase
         $this->assertSame(1, $xpath->query('//div[contains(@class,"rt-timeline-person-identity")]/span[last()]//*[@title="Marcel Schaarschmidt"]')->length);
         $this->assertStringContainsString('M. Schaarschmidt', strip_tags($html));
 
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         foreach (['<x-user.person-anchor-preview', 'class="rt-timeline-person-identity"',
             "@include('livewire.operations.partials.timeline-workload'", 'ops-muted rt-timeline-person-status',
             "{{ __('app.open_person_preview') }}: {{ \$row['user']->name }}"] as $contract) {
             $this->assertStringContainsString($contract, $view);
         }
         $css = file_get_contents(resource_path('css/operations-planning.css'));
-        foreach (['.rt-personnel-timeline-person-label', '.rt-timeline-person-identity > span:last-child', '.rt-timeline-workload-anchor'] as $selector) {
+        foreach (['.rt-personnel-timeline-person-label', '.rt-timeline-person-identity > span:first-child', '.rt-timeline-workload-anchor'] as $selector) {
             $this->assertStringContainsString('display: none', $this->cssDeclarationsFor($css, "[data-personnel-compact='true'] ".$selector));
         }
         $this->assertStringContainsString('display: none !important', $this->cssDeclarationsFor($css, "[data-personnel-compact='true'] .rt-timeline-workload-anchor"));
@@ -168,7 +168,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_tablet_default_and_directional_toggle_cue_do_not_add_another_scroll_owner_or_listener(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $script = file_get_contents(resource_path('js/staff-timeline.js'));
         $this->assertStringContainsString('--timeline-personnel-default-compact: 0', $css);
@@ -242,7 +242,7 @@ class CompactStaffTimelineUiTest extends TestCase
         $day = preg_replace('/\s+/', ' ', $dayRule[1]);
         $this->assertStringContainsString('min-height: 48px', $day);
         $this->assertStringNotContainsString('--timeline-lanes', $day, 'The existing grid row, not a per-day lane override, owns the shared height');
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $this->assertStringContainsString('data-timeline-density="{{ $row[\'lane_count\'] > 1 ? \'compact\' : \'normal\' }}"', $view);
         $this->assertStringNotContainsString('style="--timeline-lanes:{{ max(1, $cell[\'lane_count\']) }}"', $view);
     }
@@ -250,7 +250,7 @@ class CompactStaffTimelineUiTest extends TestCase
     public function test_compact_column_width_is_shared_by_native_scroll_surfaces_and_preserves_mobile_full_widths(): void
     {
         $css = file_get_contents(resource_path('css/operations-planning.css'));
-        foreach (['--timeline-name-full-width: 156px', '--timeline-name-compact-width: 52px',
+        foreach (['--timeline-name-full-width: 156px', '--timeline-name-compact-width: 84px',
             '--timeline-name-width: var(--timeline-name-full-width)', '--timeline-name-full-width: 124px'] as $declaration) {
             $this->assertStringContainsString($declaration, $css);
         }
@@ -268,7 +268,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_column_motion_clips_only_personnel_and_keeps_passive_native_input_and_reduced_motion(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $this->assertStringContainsString('x-on:wheel="wheelPersonnel($event)"', $view);
         $this->assertStringNotContainsString('x-on:wheel.prevent', $view);
@@ -279,6 +279,12 @@ class CompactStaffTimelineUiTest extends TestCase
         $this->assertStringNotContainsString('transform:', $column);
         $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $css);
         $this->assertStringContainsString('animation: none', $this->cssDeclarationsFor($css, "[data-personnel-animating='true'] .rt-timeline-person-identity > span:last-child"));
+    }
+
+    private function staffTimelineMarkup(): string
+    {
+        return file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'))
+            .file_get_contents(resource_path('views/livewire/operations/partials/staff-timeline-rows.blade.php'));
     }
 
     private function cssDeclarationsFor(string $css, string $selector): string
@@ -296,7 +302,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_event_details_open_only_on_click_without_removing_workload_hover(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $shared = file_get_contents(resource_path('views/livewire/operations/partials/timeline-shared-event-detail.blade.php'));
         $controller = file_get_contents(resource_path('js/timeline-event-details.js'));
         $this->assertMatchesRegularExpression('/<x-ui\.dropdown\.anchor-dropdown\b[\s\S]*?:open-on-hover="false"[\s\S]*?data-timeline-event-dropdown>/', $shared);
@@ -435,7 +441,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_timeline_has_neutral_names_and_only_day_grid_lines(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $this->assertStringContainsString('name-format="initial-surname"', $view);
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $this->assertStringNotContainsString('calc(25% - 1px)', $css);
@@ -451,7 +457,7 @@ class CompactStaffTimelineUiTest extends TestCase
         $css = file_get_contents(resource_path('css/operations-planning.css'));
         $this->assertMatchesRegularExpression('/\.rt-personnel-timeline-direction \{[^}]*width: 44px; height: 44px;[^}]*background: transparent/', $css);
         $this->assertStringContainsString('.rt-personnel-timeline-direction::before', $css);
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         $this->assertStringContainsString('x-show.important="plannerReady && !plannerLoading && !plannerError"', $view);
         $this->assertStringContainsString('Schichten werden geladen', $view);
         $this->assertStringContainsString('far fa-spinner-third', $view);
@@ -478,7 +484,7 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_missing_window_data_has_its_own_date_column_and_never_covers_loaded_days(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = $this->staffTimelineMarkup();
         foreach (['data-timeline-axis-from', 'data-timeline-axis-until', 'data-timeline-selected-days',
             'data-timeline-buffer-before', 'data-timeline-buffer-after', 'rt-timeline-header-axis',
             'data-timeline-scaffold-header', 'data-timeline-scaffold-body', 'rt-timeline-day-spinner', 'windowScaffoldDays', 'rt-timeline-loaded-track'] as $contract) {
@@ -503,8 +509,8 @@ class CompactStaffTimelineUiTest extends TestCase
 
     public function test_timeline_uses_shared_people_compact_rows_and_native_snapping_without_empty_markers(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
-        foreach (['rtStaffTimeline', 'snap-x snap-mandatory', 'snap-start', 'data-no-sidebar-swipe', 'canScrollLeft', 'canScrollRight', 'x-user.public-info', 'x-user.person-anchor-preview', 'x-intersect.once="$wire.loadMore()"'] as $contract) {
+        $view = $this->staffTimelineMarkup();
+        foreach (['rtStaffTimeline', 'snap-x snap-mandatory', 'snap-start', 'data-no-sidebar-swipe', 'canScrollLeft', 'canScrollRight', 'x-user.public-info', 'x-user.person-anchor-preview', 'data-staff-next='] as $contract) {
             $this->assertStringContainsString($contract, $view);
         }
         $this->assertStringNotContainsString('rt-personnel-timeline-no-entry', $view);

@@ -156,7 +156,7 @@ class TimelineSharedEventDetailTest extends TestCase
 
     public function test_timeline_renders_one_shared_surface_and_only_compact_facts_per_badge(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php'));
+        $view = file_get_contents(resource_path('views/livewire/operations/staff-timeline.blade.php')) . file_get_contents(resource_path('views/livewire/operations/partials/staff-timeline-rows.blade.php'));
         $this->assertSame(1, substr_count($view, "@include('livewire.operations.partials.timeline-shared-event-detail')"));
         $this->assertStringNotContainsString("@include('livewire.operations.partials.timeline-event-detail')", $view);
         $this->assertStringContainsString('TimelineEventDetail::forEvent($event, $row, $zone, $absencesOnly, $state)', $view);

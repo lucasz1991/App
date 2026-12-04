@@ -802,6 +802,41 @@ html.dark body[data-sidebar-collapsible="true"][data-sidebar-expanded="true"] .t
     will-change: transform, opacity;
 }
 
+/* Keep decorative motion on the compositor while large planning grids scroll. */
+@media (prefers-reduced-motion: no-preference) {
+    .rt-shell-ambient__pointer {
+        transition: translate .9s cubic-bezier(.22, 1, .36, 1), opacity .4s ease-out;
+    }
+
+    .rt-shell-ambient__orb--one,
+    .rt-shell-ambient__orb--two,
+    .rt-shell-ambient__rail {
+        animation-duration: 20s;
+        animation-timing-function: cubic-bezier(.37, 0, .63, 1);
+        animation-iteration-count: infinite;
+        animation-direction: alternate;
+    }
+
+    .rt-shell-ambient__orb--one { animation-name: rt-shell-orb-one; }
+    .rt-shell-ambient__orb--two { animation-name: rt-shell-orb-two; }
+    .rt-shell-ambient__rail { animation-name: rt-shell-rail; }
+}
+
+@keyframes rt-shell-orb-one {
+    from { transform: translate(0, 0) scale(1); }
+    85%, to { transform: translate(-7%, 9%) scale(1.055); }
+}
+
+@keyframes rt-shell-orb-two {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(9%, -7%) scale(1.08); }
+}
+
+@keyframes rt-shell-rail {
+    from { transform: translate(0, 0) rotate(-8deg); opacity: .48; }
+    70%, to { transform: translate(-5%, 18%) rotate(-8deg); opacity: .68; }
+}
+
 html.dark .rt-shell-ambient__mesh {
     opacity: 0.32;
     background-image:

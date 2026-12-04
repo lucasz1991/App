@@ -281,6 +281,9 @@ Route::middleware(['auth:sanctum', 'auth.status', config('jetstream.auth_session
         ->middleware(EnsureAssistantAccess::class.':assistant-pagebuilder-actions')
         ->name('assistant.pagebuilder-actions.claim');
     Route::get('/dashboard', UserDashboard::class)->name('dashboard');
+    Route::post('/operations/timeline/read', \App\Http\Controllers\Operations\StaffTimelineReadController::class)
+        ->withoutMiddleware(LogActivity::class)->name('operations.timeline.read');
+
     Route::get('/mein-arbeitstag', PersonalWorkspace::class)->name('operations.mine');
     Route::get('/kundenportal-pruefung/anlagen/{id}', [CustomerPortalDocumentController::class, 'managerAttachment'])->whereNumber('id')->middleware('throttle:30,1')->name('customer-portal.manager.attachment');
     Route::get('/kunden/{customer}/firmenlogo', [CustomerLogoController::class, 'internal'])->whereNumber('customer')->middleware('throttle:600,1')->name('operations.customers.logo');

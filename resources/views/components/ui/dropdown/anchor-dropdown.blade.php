@@ -23,6 +23,7 @@
   'hoverOpenDelay'    => 100,
   'hoverCloseDelay'   => 180,
   'externalTrigger'  => false,
+  'deferPanel'        => false,
 ])
 
 @php
@@ -90,6 +91,7 @@
       'headerOffset' => (int) $headerOffset,
       'matchTriggerWidth' => $matchesTriggerWidth,
       'overlapAnchor' => (bool) $overlapAnchor,
+      'deferPanel' => (bool) $deferPanel,
       'panelId' => $dropdownPanelId,
       'popupRole' => $contentRole === 'dialog' ? 'dialog' : 'menu',
     ]))"
@@ -166,7 +168,11 @@
           class="rt-ui-surface rt-ui-dropdown-panel relative z-[2] max-h-[min(28rem,calc(100dvh-2rem))] {{ $fixedHeight ? 'overflow-hidden' : 'overflow-y-auto' }} rounded-xl border border-rt-border dark:border-rt-dark-border {{ $contentClasses }}"
           @click="handlePanelAction($event)"
         >
-          {{ $content }}
+          @if($deferPanel)
+            <template x-if="panelMounted"><div class="contents">{{ $content }}</div></template>
+          @else
+            {{ $content }}
+          @endif
         </div>
     </div>
   </template>

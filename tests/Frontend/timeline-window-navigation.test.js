@@ -343,6 +343,7 @@ test('Tag fits exactly one day; Woche fits seven when possible and never compres
     assert.equal(timelineDayWidth(980, 260, 7, 'week'), 140);
     assert.equal(timelineDayWidth(700, 260, 7, 'week'), 700 / 6);
     assert.equal(timelineDayWidth(236, 260, 7, 'week'), 118);
+    assert.equal(timelineDayWidth(212, 260, 7, 'week'), 106, 'a compact viewport can still compare two weekdays');
     assert.equal(timelineDayWidth(140, 260, 7, 'week'), 140);
     assert.equal(timelineDayWidth(85, 260, 7, 'week'), 85, 'an impossibly narrow viewport keeps one reachable day');
     assert.equal(timelineDayWidth(700, 260, 7), 350, 'other timeline consumers keep their original adaptive scale');

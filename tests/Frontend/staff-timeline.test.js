@@ -422,7 +422,7 @@ test('shared native row CSS grows proposal lanes without clipping their badges o
     assert.ok(rule.includes('var(--proposal-lane, 0) * var(--timeline-lane-height) + 2px'));
     assert.ok(rule.includes('height: 18px'));
     assert.ok(rule.includes('transform: translateX(-50%)'), 'vertical centering must not shift a measured lane by half a badge');
-    const source = readFileSync(new URL('../../resources/views/livewire/operations/staff-timeline.blade.php', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../resources/views/livewire/operations/partials/staff-timeline-rows.blade.php', import.meta.url), 'utf8');
     assert.match(source, /rt-personnel-timeline-name[\s\S]*?<\/div>\s*<div class="rt-personnel-timeline-track"/, 'name and growing track remain siblings in the same native grid');
     for (const lanes of [1, 2, 3, 8]) {
         const rowHeight = Math.max(48, lanes * 22 + 12);

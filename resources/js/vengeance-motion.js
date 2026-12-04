@@ -27,9 +27,6 @@ let lastPointerEvent = null;
 let glowingCard = null;
 let ambient = null;
 let ambientPointer = null;
-let ambientX = null;
-let ambientY = null;
-let ambientOpacity = null;
 const ambientSnapshot = {
     clientX: null,
     clientY: null,
@@ -51,30 +48,19 @@ function resolveAmbient() {
 
     ambient = nextAmbient;
     ambientPointer = nextPointer;
-    ambientX = null;
-    ambientY = null;
-    ambientOpacity = null;
 
     if (!ambientPointer) return;
-
-    gsap.set(ambientPointer, { xPercent: -50, yPercent: -50, opacity: 0 });
-    ambientX = gsap.quickTo(ambientPointer, 'x', { duration: 0.9, ease: 'power3.out' });
-    ambientY = gsap.quickTo(ambientPointer, 'y', { duration: 0.9, ease: 'power3.out' });
-    ambientOpacity = gsap.quickTo(ambientPointer, 'opacity', { duration: 0.4, ease: 'power2.out' });
 
     applyAmbientSnapshot(true);
 }
 
 function clearAmbient() {
     if (ambientPointer?.isConnected) {
-        gsap.set(ambientPointer, { opacity: 0 });
+        ambientPointer.style.opacity = '0';
     }
 
     ambient = null;
     ambientPointer = null;
-    ambientX = null;
-    ambientY = null;
-    ambientOpacity = null;
 }
 
 function isAmbientTargetAt(clientX, clientY) {
@@ -111,18 +97,14 @@ function applyAmbientSnapshot(immediate = false) {
         ? 0.42
         : 0;
 
+    // Send only pointer coordinates to the compositor. A JS tween that writes inline
+    // styles every frame invalidates document-wide selectors above a large timeline.
+    ambientPointer.style.translate = `${x}px ${y}px`;
+    ambientPointer.style.opacity = String(opacity);
     if (immediate) {
-        // Beim wire:navigate-DOM-Swap darf der gespeicherte Lichtpunkt nicht
-        // erst wieder mit der normalen Folgeanimation zum Cursor driften.
-        // Die neue bzw. via @persist erhaltene Flaeche bekommt den letzten
-        // Frame deshalb noch vor dem naechsten Paint synchron.
-        gsap.set(ambientPointer, { x, y, opacity });
-        return;
+        // Keep the persisted light at its last position across Livewire navigation.
+        for (const animation of ambientPointer.getAnimations()) animation.finish();
     }
-
-    ambientX?.(x);
-    ambientY?.(y);
-    ambientOpacity?.(opacity);
 }
 
 function resetGlow() {

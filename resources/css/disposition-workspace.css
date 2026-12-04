@@ -378,7 +378,6 @@ body:has(#main-content .rt-shift-plan) { height: 100%; min-height: 0; overflow: 
 .rt-staff-timeline-layout { display: flex; min-height: 0; overflow: hidden; flex: 1 1 auto; flex-direction: column; gap: 8px; }
 .rt-staff-timeline-layout > .rt-personnel-timeline { min-height: 0; max-height: 100%; flex: 1 1 auto; }
 .rt-personnel-timeline-empty { grid-column: 1 / -1; padding: 18px; color: var(--dispo-muted); }
-.rt-personnel-timeline-load-more { display: flex; min-height: 44px; align-items: center; justify-content: center; padding: 10px 14px; color: var(--dispo-muted); font-size: 12px; }
 .rt-shift-plan .rt-personnel-timeline-header { background: var(--dispo-subtle, #f5f6f7); border-color: var(--dispo-line, #dce1e6); }
 .rt-shift-plan .rt-personnel-timeline-header .rt-personnel-timeline-head { border-color: var(--dispo-line, #dce1e6); color: var(--dispo-text, #202b36); }
 .rt-shift-plan .rt-personnel-timeline-header .rt-personnel-timeline-name { background: color-mix(in srgb, var(--dispo-text, #202b36) 3%, var(--dispo-subtle, #f5f6f7)); }

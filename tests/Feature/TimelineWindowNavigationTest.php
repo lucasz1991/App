@@ -438,6 +438,51 @@ class TimelineWindowNavigationTest extends TestCase
         $timeline->set('periodNavigationOwner', 'arbitrary-component-id');
     }
 
+    public function test_reading_the_same_cursor_is_idempotent_and_preview_cannot_consume_the_next_page(): void
+    {
+        foreach (range(1, 53) as $number) {
+            User::factory()->create(['name' => ' Window repeated ', 'role' => 'staff', 'status' => true]);
+        }
+        $parent = $this->parent();
+        $html = $parent->html();
+        $snapshot = $this->childSnapshot($html);
+        $after = json_decode($this->xpath($html)->query('//*[@data-staff-next]')->item(0)->getAttribute('data-staff-next'), true);
+        $payload = ['snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR), 'read' => 'rows', 'after' => $after];
+        $read = fn (array $input) => $this->actingAs($this->admin)->postJson(route('operations.timeline.read'), $input);
+        $first = $read($payload)->assertOk()->json();
+        $again = $read($payload)->assertOk()->json();
+        $keys = fn (string $html) => collect($this->xpath($html)->query('//*[@data-staff-row]'))
+            ->map(fn ($element) => $element->getAttribute('data-staff-row'))->all();
+        $this->assertCount(24, $keys($first['html']));
+        $this->assertSame($keys($first['html']), $keys($again['html']));
+        $this->assertSame($first['next'], $again['next']);
+        $last = $read([...$payload, 'after' => $first['next']])->assertOk()->json();
+        $this->assertNull($last['next']);
+        $all = [...$keys($html), ...$keys($first['html']), ...$keys($last['html'])];
+        $this->assertCount(54, $all);
+        $this->assertCount(54, array_unique($all));
+        $this->assertStringNotContainsString('rt-personnel-timeline-load-more', $html.$first['html']);
+        $read(['snapshot' => $payload['snapshot'], 'read' => 'preview', 'user' => $this->employee->id, 'date' => '2027-10-25'])
+            ->assertOk()->assertJsonStructure(['state', 'label', 'detail']);
+
+        // Previously opened tabs can still bundle the old actions in either order.
+        $preview = ['method' => 'previewCell', 'params' => [$this->employee->id, '2027-10-25'], 'path' => ''];
+        $load = ['method' => 'loadMore', 'params' => [], 'path' => ''];
+        foreach ([[$preview, $load], [$load, $preview]] as $calls) {
+            [, $effects] = $this->bundle([$snapshot], [0 => $calls]);
+            $this->assertCount(48, $keys($effects[0]['html']));
+        }
+    }
+
+    public function test_timeline_reads_enforce_the_displayed_context_and_current_actor(): void
+    {
+        $snapshot = $this->childSnapshot($this->parent()->html());
+        $payload = ['read' => 'preview', 'user' => $this->employee->id, 'date' => '2027-12-01',
+            'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)];
+        $this->actingAs($this->admin)->postJson(route('operations.timeline.read'), $payload)->assertUnprocessable();
+        $this->actingAs($this->employee)->postJson(route('operations.timeline.read'), $payload)->assertForbidden();
+    }
+
     private function parent(bool $distribution = false): Testable
     {
         return Livewire::actingAs($this->admin)->withQueryParams([

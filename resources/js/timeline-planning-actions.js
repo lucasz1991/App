@@ -1,3 +1,5 @@
+import { readStaffTimeline } from './staff-timeline-pages.js';
+
 // Position only the readable time label; the true-duration segments stay unchanged.
 export function timelineFocusPreviewPosition({ overlayLeft, overlayWidth, cellLeft, cellRight, viewportLeft, viewportRight, startPercent, widthPercent, textWidth }) {
     const values = [overlayLeft, overlayWidth, cellLeft, cellRight, viewportLeft, viewportRight, startPercent, widthPercent, textWidth];
@@ -43,6 +45,9 @@ export function timelinePlanning(ownerId = null) {
         pending: null,
         inFlight: false,
         hoverTimer: null,
+        scrollIdleTimer: null,
+        scrollingBody: null,
+        lastScrollTop: 0,
         hoverAnchor: null,
         focusPreviewAnchor: null,
         focusPreviewStyle: null,
@@ -103,6 +108,7 @@ export function timelinePlanning(ownerId = null) {
         },
         destroy() {
             this.disposed = true;
+            clearTimeout(this.scrollIdleTimer);
             this.pending = null;
             this.clearHover();
             this.proposalObserver?.disconnect();
@@ -135,7 +141,22 @@ export function timelinePlanning(ownerId = null) {
                 }
             }
         },
+        noteTimelineScroll(event) {
+            const body = event.currentTarget;
+            if (body.scrollTop === this.lastScrollTop) return;
+            this.lastScrollTop = body.scrollTop;
+            this.scrollingBody = body;
+            if (!this.hoverAnchor?.matches(':focus-visible')) this.clearHover();
+            clearTimeout(this.scrollIdleTimer);
+            this.scrollIdleTimer = setTimeout(() => {
+                this.scrollingBody = null;
+                if (this.disposed || !body.isConnected || body.closest('[data-content-loading="true"]')) return;
+                const anchor = body.querySelector('[data-timeline-cell-action]:hover');
+                if (anchor && window.matchMedia('(hover: hover)').matches) this.hoverCell({ target: anchor, type: 'pointerover' });
+            }, 160);
+        },
         hoverCell(event) {
+            if (this.scrollingBody && event.type !== 'focusin') return;
             const focusAnchor = event.target.closest('.rt-timeline-focus-target');
             if (focusAnchor?.classList?.contains('rt-timeline-focus-target')) {
                 if (this.disposed || event.pointerType === 'touch' || this.plannerVisible) return;
@@ -325,6 +346,7 @@ export function timelinePlanning(ownerId = null) {
             }
         },
         request(method, args, wire = this.$wire) {
+            if (method === 'previewCell') return readStaffTimeline(wire, 'preview', { user: args[0], date: args[1] });
             const cleanups = [];
             return new Promise((resolve, reject) => {
                 // Livewire 3 method promises alone do not reject failed HTTP commits.

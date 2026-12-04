@@ -74,7 +74,7 @@ test('shift delays run row by row from top to bottom and within a row from left 
     assert.equal(delays[2], start + row);
 });
 
-test('measure and resize never replay existing rows; newly inserted visible bands reveal once', () => fixture(({ root, grid, body, calls, document, measure }) => {
+test('measure and resize never replay existing rows; newly inserted bands appear immediately', () => fixture(({ root, grid, body, calls, document, measure }) => {
     revealStaffTimeline(root, grid, body);
     revealStaffTimeline(root, grid, body);
     assert.equal(calls.length, 2);
@@ -83,8 +83,8 @@ test('measure and resize never replay existing rows; newly inserted visible band
     measure(inserted);
     grid.append(inserted);
     revealStaffTimeline(root, grid, body);
-    assert.equal(calls.length, 3);
-    assert.deepEqual(calls[2].targets, [inserted]);
+    assert.equal(calls.length, 2);
+    assert.equal(inserted.hasAttribute('data-timeline-revealing'), false);
 }));
 
 test('lazy window data appears in place without replaying a long row entrance and clears an interrupted old entrance', () => fixture(({ root, grid, body, calls, document, measure, event }) => {
