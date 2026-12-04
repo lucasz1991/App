@@ -18,11 +18,6 @@
         <template x-teleport="[data-topbar-page-search]">
             <x-ui.forms.search context="page-topbar" wire:model.live.debounce.300ms="search" :results-count="$orders->count()" placeholder="Leistungen suchen" aria-label="Leistungen suchen" />
         </template>
-        <x-ui.page-header-actions target="search">
-            <div class="rt-orders-list-controls" data-orders-list-controls>
-                <x-operations.service-table-selection :count="count($selectedServiceRows)" />
-            </div>
-        </x-ui.page-header-actions>
         <x-ui.page-header-actions target="actions">
             <div class="rt-orders-table-filters" data-orders-table-filters>
                 @include('livewire.operations.partials.orders-period-trigger')
@@ -31,11 +26,11 @@
         </x-ui.page-header-actions>
     @else
         <div class="rt-orders-list-controls" data-orders-list-controls>
-            <x-operations.service-table-selection :count="count($selectedServiceRows)" />
             @include('livewire.operations.partials.orders-filter-trigger')
         </div>
     @endif
     <section class="rt-orders-list" aria-label="{{ __('pagination.orders_list') }}" @if($boundedOrdersList) data-orders-list-scroll @endif>
+        <x-operations.service-table-selection :count="count($selectedServiceRows)" :page-selected="$visibleServiceRows !== [] && count($selectedServiceRows) === count($visibleServiceRows)" order-bar />
         <x-operations.service-table :items="$orderTableItems" sort-action="tableSort" :sort-by="$sortBy" :sort-dir="$sortDir" table-key="orders" data-table-pagination-key="orders" :scroll-body="$boundedOrdersList" :selected-items="[$selectedOrderId]" :bulk-selected-items="$selectedServiceRows" bulk-selection-action="toggleServiceSelection" selection-action="selectOrder" detail-action="openDetails" label="Aufträge und Leistungen">
             @if($boundedOrdersList && $orderTableItems->isEmpty())
                 <x-slot:empty>

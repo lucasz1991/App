@@ -25,6 +25,8 @@
     'detailRoute' => null,
     // Opt-in: ein Klick oeffnet Details statt der sonstigen Zeilenauswahl.
     'detailOnClick' => false,
+    // A native detail button may own the only row tab stop.
+    'rowTabStop' => true,
     // Optional fuer Listen mit einem separaten, direkt angrenzenden Mobile-Header.
     'flushTop' => false,
     // Opt-in: nur der Zeilenbereich scrollt innerhalb einer begrenzten Hoehe.
@@ -187,7 +189,7 @@
         @if($tableKey) wire:key="{{ $tableKey }}-row-{{ $rowId }}" @endif
         class="rt-table-row {{ $isSelected ? 'rt-table-row-selected' : '' }} relative cursor-pointer border-b border-rt-border/60 px-3 py-3 pr-14 text-sm transition-colors duration-300 ease-rt-spring last:rounded-b-xl last:border-b-0 hover:bg-rt-nav-hover focus-visible:z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rt-red/50 dark:border-rt-dark-border dark:hover:bg-rt-dark-nav-hover md:px-2 md:py-2 md:pr-16"
         role="row"
-        tabindex="0"
+        tabindex="{{ $rowTabStop ? 0 : -1 }}"
         data-table-row-interactive="true"
         data-table-row-click="{{ $detailOnClick ? 'details' : 'selection' }}"
         data-detail-available="{{ ($rowDetailUrl || $safeDetailAction || $safeDetailEvent) ? 'true' : 'false' }}"

@@ -328,6 +328,7 @@ class Calendar extends Component
             'requiredCount' => (int) $shifts->sum('required_staff'),
             'reservedCount' => (int) $shifts->sum('calendar_reserved'),
             'openCount' => (int) $shifts->sum('calendar_open'),
+            'openShiftCount' => $shifts->where('calendar_open', '>', 0)->count(),
             'filterCount' => (int) ($this->customerFilter !== 'all') + (int) ($this->orderFilter !== 'all') + (int) ($this->statusFilter !== 'active') + (int) $this->onlyOpen,
         ]);
     }

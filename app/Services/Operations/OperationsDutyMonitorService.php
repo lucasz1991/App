@@ -25,6 +25,21 @@ class OperationsDutyMonitorService
 {
     public const LABELS = ['planned' => 'Geplant', 'start_due' => 'Startmeldung ausstehend', 'start_missing' => 'Startmeldung fehlt', 'running' => 'Im Dienst', 'end_overdue' => 'Endmeldung fehlt', 'ended' => 'Beendet', 'day_review' => 'Tagesbeleg ausstehend', 'not_performed' => 'Ausgefallen', 'unconfigured' => 'Toleranz offen', 'needs_review' => 'Veröffentlichungsstand prüfen'];
 
+    public const OVERDUE_STATES = ['start_missing', 'end_overdue'];
+
+    public static function periodError(string $from, string $until): ?string
+    {
+        $rules = ['from' => 'required|date_format:Y-m-d', 'until' => 'required|date_format:Y-m-d|after_or_equal:from'];
+        if (Validator::make(compact('from', 'until'), $rules)->fails()) {
+            return 'Bitte einen gültigen Zeitraum wählen. Das Ende muss am oder nach dem Beginn liegen.';
+        }
+        if (CarbonImmutable::parse($from, 'UTC')->addDays(30)->toDateString() < $until) {
+            return 'Bitte höchstens 31 Kalendertage auswählen.';
+        }
+
+        return null;
+    }
+
     public function ready(): bool
     {
         return Schema::hasColumns('operations_monitor_profiles', ['id', 'name', 'start_grace_minutes', 'end_grace_minutes', 'responsible_user_id', 'auto_cases', 'is_active', 'revision', 'approved_by', 'created_at', 'updated_at']) && Schema::hasColumns('operations_attention_locks', ['key']) && app(OperationsReminderService::class)->ready();
@@ -69,11 +84,12 @@ class OperationsDutyMonitorService
     {
         OperationsAccess::authorize(User::findOrFail($actor->id), 'operations.manage');
         OperationsAccess::requireReady();
-        Validator::make(compact('from', 'until'), ['from' => 'required|date_format:Y-m-d', 'until' => 'required|date_format:Y-m-d|after_or_equal:from'])->validate();
+        if ($error = self::periodError($from, $until)) {
+            throw ValidationException::withMessages(['until' => $error]);
+        }
         $zone = config('operations.display_timezone', 'Europe/Berlin');
         $start = CarbonImmutable::parse($from, $zone);
         $end = CarbonImmutable::parse($until, $zone)->addDay();
-        abort_if($start->diffInDays($end) > 31, 422);
         $profile = $this->ready() ? OperationsMonitorProfile::where('is_active', true)->first() : null;
 
         $assignments = ShiftAssignment::where('status', 'confirmed')->whereHas('shift', fn ($q) => $q->whereNotIn('status', ['cancelled', 'completed'])->where('published_revision', '>', 0)->whereColumn('shifts.published_revision', 'shift_assignments.plan_revision')->where(fn ($q) => $q->whereColumn('shifts.revision', '!=', 'shifts.published_revision')->orWhere(fn ($q) => $q->during($start, $end))))
@@ -83,6 +99,25 @@ class OperationsDutyMonitorService
         return $assignments->map(fn ($assignment) => $this->row($assignment, $profile, $reports[$assignment->id] ?? null))
             ->filter(fn ($row) => $row !== null && ($row['state'] === 'needs_review' || ($row['starts_at']->lt($end) && $row['ends_at']->gt($start))))
             ->sortBy(fn ($row) => [in_array($row['state'], ['start_missing', 'end_overdue', 'needs_review'], true) ? 0 : 1, $row['starts_at']?->timestamp ?? PHP_INT_MAX])->values();
+    }
+
+    private function caseKey(OperationsMonitorProfile $profile, int $assignmentId, int $revision, string $state): string
+    {
+        return hash('sha256', 'monitor:'.$profile->id.':'.$assignmentId.':'.$revision.':'.$state);
+    }
+
+    /** Resolve the currently displayed overdue rows in one query. */
+    public function casesForPage(Collection $page): Collection
+    {
+        $keys = $page->pluck('monitor_case_key')->filter();
+        if ($keys->isEmpty()) {
+            return collect();
+        }
+
+        return OperationsAttentionItem::where('recipient_user_id', $page->first(fn ($row) => isset($row->monitor_case_key))->monitor_recipient)
+            ->where('operations_attention_items.kind', 'monitor_case')->whereIn('source_key', $keys)
+            ->join('staffing_cases', 'staffing_cases.id', '=', 'operations_attention_items.record_id')
+            ->pluck('operations_attention_items.record_id', 'source_key');
     }
 
     public function escalate(int $assignmentId, int $planRevision, User $actor): StaffingCase
@@ -101,10 +136,10 @@ class OperationsDutyMonitorService
             }
             $reports = $this->dayDutyReports(collect([$assignment]));
             $row = $this->row($assignment, $profile, $reports[$assignment->id] ?? null);
-            if (! $row || ! in_array($row['state'], ['start_missing', 'end_overdue'], true)) {
+            if (! $row || ! in_array($row['state'], self::OVERDUE_STATES, true)) {
                 throw ValidationException::withMessages(['workflow' => 'Es liegt keine überfällige Meldung vor.']);
             }
-            $key = hash('sha256', 'monitor:'.$profile->id.':'.$assignment->id.':'.$planRevision.':'.$row['state']);
+            $key = $this->caseKey($profile, $assignment->id, $planRevision, $row['state']);
             $existing = OperationsAttentionItem::where('recipient_user_id', $profile->responsible_user_id)->where('source_key', $key)->first();
             if ($existing) {
                 return StaffingCase::findOrFail($existing->record_id);
@@ -136,7 +171,7 @@ class OperationsDutyMonitorService
         $zone = config('operations.display_timezone', 'Europe/Berlin');
         $count = 0;
         foreach ($this->board($actor, now($zone)->subDay()->toDateString(), now($zone)->toDateString()) as $row) {
-            if (! in_array($row['state'], ['start_missing', 'end_overdue'], true)) {
+            if (! in_array($row['state'], self::OVERDUE_STATES, true)) {
                 continue;
             }
             try {
@@ -212,6 +247,8 @@ class OperationsDutyMonitorService
 
         return ['id' => 'duty-'.$assignment->id, 'assignment_id' => $assignment->id, 'user_id' => $assignment->user_id, 'user_name' => $assignment->user?->name, 'title' => $window['title'],
             'starts_at' => $window['starts_at'], 'ends_at' => $window['ends_at'], 'actual_start' => $actualStart, 'actual_end' => $actualEnd,
+            'monitor_case_key' => $profile && in_array($state, self::OVERDUE_STATES, true) ? $this->caseKey($profile, $assignment->id, $assignment->plan_revision, $state) : null,
+            'monitor_recipient' => $profile?->responsible_user_id,
             'plan_revision' => $assignment->plan_revision, 'state' => $state, 'status' => self::LABELS[$state], 'shift_id' => $assignment->shift_id];
     }
 }

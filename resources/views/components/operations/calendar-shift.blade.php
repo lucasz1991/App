@@ -21,6 +21,9 @@
         <span class="mt-1 block break-words text-xs text-rt-muted dark:text-rt-dark-muted">{{ $shift->order?->customer?->company_name }} · {{ $shift->location_name ?: '—' }}</span>
     @endunless
     <span class="rt-calendar-shift-status mt-2 flex flex-wrap items-center gap-2 text-xs">
+        @if($card->open > 0)
+            <strong class="text-amber-700 dark:text-amber-300">{{ $card->open }} {{ $card->open === 1 ? 'Platz offen' : 'Plätze offen' }}</strong>
+        @endif
         <span @class(['rt-calendar-shift-staffing font-semibold tabular-nums', 'text-rt-red dark:text-rt-dark-accent' => $card->open > 0, 'text-rt-muted dark:text-rt-dark-muted' => $card->open === 0])>{{ $card->reserved }}/{{ $card->required }} eingeplant</span>
         <x-operations.status :value="$shift->status" />
     </span>

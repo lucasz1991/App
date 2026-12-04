@@ -23,6 +23,7 @@
     'checkedExpression' => null,
     'size' => 'md',
     'disabled' => false,
+    'visibleLabel' => null,
     'checkboxRole' => true,
 ])
 
@@ -68,4 +69,5 @@
             <path stroke-linecap="round" d="M8 12h8" />
         @endif
     </svg>
+    @if($visibleLabel)<span class="rt-selection-scope">{{ $visibleLabel }}</span>@endif
 </button>

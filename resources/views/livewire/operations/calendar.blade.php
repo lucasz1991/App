@@ -94,10 +94,14 @@
                 </x-slot:content>
             </x-ui.dropdown.anchor-dropdown>
 
-            {{-- Offene Plätze: Zahl und Schnellfilter in einem --}}
+            <span class="rt-calendar-capacity" title="{{ $reservedCount }}/{{ $requiredCount }} Plätze eingeplant">
+                {{ $openCount }} {{ $openCount === 1 ? 'offener Platz' : 'offene Plätze' }}
+            </span>
             <button type="button" class="rt-calendar-open-toggle" wire:click="$toggle('onlyOpen')" aria-pressed="{{ $onlyOpen ? 'true' : 'false' }}" data-has-open="{{ $openCount > 0 ? 'true' : 'false' }}"
-                aria-label="{{ $openCount }} offene Plätze · {{ $onlyOpen ? 'alle Schichten zeigen' : 'nur offene zeigen' }}" title="{{ $reservedCount }}/{{ $requiredCount }} Plätze eingeplant">
-                <span class="rt-calendar-open-toggle__dot" aria-hidden="true"></span><strong>{{ $openCount }}</strong> offen
+                title="{{ $onlyOpen ? 'Bedarfsfilter aufheben' : 'Kalender auf Schichten mit offenen Plätzen filtern' }}">
+                <span class="rt-calendar-capacity-mobile">{{ $openCount }} {{ $openCount === 1 ? 'offener Platz' : 'offene Plätze' }}</span>
+                <span>{{ $openShiftCount }} {{ $openShiftCount === 1 ? 'Schicht' : 'Schichten' }} mit Bedarf</span>
+                <i class="far {{ $onlyOpen ? 'fa-times' : 'fa-filter' }}" aria-hidden="true"></i>
             </button>
         </div>
     </x-ui.page-header-actions>
@@ -127,7 +131,7 @@
                     <div class="rt-calendar-month-day__head">
                         <button type="button" class="rt-calendar-month-date" wire:click="showDay('{{ $day['date']->toDateString() }}')" aria-current="{{ $day['is_today'] ? 'date' : 'false' }}" aria-label="{{ $day['date']->locale('de')->isoFormat('dddd, D. MMMM') }} öffnen">{{ $day['date']->format('j') }}</button>
                         @if($dayOpen > 0)
-                            <span class="rt-calendar-day-open" title="{{ $dayOpen }} {{ $dayOpen === 1 ? 'Platz' : 'Plätze' }} offen">{{ $dayOpen }} offen</span>
+                            <span class="rt-calendar-day-open">{{ $dayOpen }} {{ $dayOpen === 1 ? 'Platz offen' : 'Plätze offen' }}</span>
                         @elseif($dayShifts->isNotEmpty())
                             <span class="rt-calendar-day-total">{{ $dayShifts->count() }}</span>
                         @endif
@@ -139,7 +143,7 @@
                                 <span class="rt-calendar-chip__dot" aria-hidden="true"></span>
                                 <span class="rt-calendar-chip__time">{{ $shift->calendar_starts->format('H:i') }}</span>
                                 <span class="rt-calendar-chip__title">{{ $shift->title }}</span>
-                                <span class="rt-calendar-chip__staff">@if($shift->calendar_state === 'open'){{ $shift->calendar_open }} offen @elseif($shift->calendar_state === 'pending'){{ $shift->calendar_requested }} angefr. @else{{ $shift->calendar_reserved }}/{{ $shift->required_staff }}@endif</span>
+                                <span class="rt-calendar-chip__staff">@if($shift->calendar_state === 'open'){{ $shift->calendar_open }} {{ $shift->calendar_open === 1 ? 'Platz offen' : 'Plätze offen' }} @elseif($shift->calendar_state === 'pending'){{ $shift->calendar_requested }} angefr. @else{{ $shift->calendar_reserved }}/{{ $shift->required_staff }}@endif</span>
                             </button>
                         @endforeach
                         @if($dayShifts->count() > 3)

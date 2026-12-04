@@ -27,9 +27,21 @@
             <div class="ops-actions"><x-ui.buttons.button-basic type="submit" mode="primary" wire:loading.attr="disabled">Entwurf speichern</x-ui.buttons.button-basic><x-ui.buttons.button-basic type="button" wire:click="$set('formOpen', false)">Abbrechen</x-ui.buttons.button-basic></div>
         </form>
     </x-operations.modal>
-    <x-operations.modal wire:model="detailOpen" title="Angebotsstand" max-width="3xl">
+    <x-operations.modal wire:model="detailOpen" title="Angebotsstand" variant="drawer" close-action="if (!$wire.acceptanceOpen) { show = false }" max-width="3xl">
         @if($selected)
-            <header class="ops-toolbar"><h3 class="font-semibold">Version {{ $selected->revision }}</h3><span class="tabular-nums font-semibold">{{ number_format($selected->total_cents / 100, 2, ',', '.') }} € netto</span></header>
+            <header class="space-y-2">
+                <h3 class="break-words text-xl font-semibold">{{ $subject->title }}</h3>
+                @if($subject->customer?->company_name)<p class="ops-muted">{{ $subject->customer->company_name }}</p>@endif
+                <div class="flex flex-wrap items-center gap-2">
+                    <strong>Version {{ $selected->revision }}</strong>
+                    <x-operations.status :value="$selected->status" />
+                    @if($selected->valid_until)<span class="ops-muted">Gültig bis {{ $selected->valid_until->format('d.m.Y') }}</span>@endif
+                </div>
+            </header>
+            <div class="flex flex-wrap justify-between gap-2 border-t border-rt-border pt-3">
+                <span>Betrag netto</span>
+                <strong class="tabular-nums">{{ number_format($selected->total_cents / 100, 2, ',', '.') }} €</strong>
+            </div>
             <dl class="ops-meta">
                 @foreach($selected->snapshot['positions'] ?? [] as $row)
                     <div><dt>{{ $row['title'] }}</dt><dd class="tabular-nums">{{ number_format($row['quantity_milli'] / 1000, 3, ',', '.') }} {{ $row['unit'] }} × {{ number_format($row['unit_price_cents'] / 100, 2, ',', '.') }} €
@@ -39,10 +51,16 @@
                 @endforeach
             </dl>
             <p class="whitespace-pre-line">{{ $selected->snapshot['terms'] ?? '' }}</p>@if($selected->snapshot['reason'] ?? '')<p>{{ $selected->snapshot['reason'] }}</p>@endif
-            @if($selected->valid_until)<p class="ops-muted">Gültig bis {{ $selected->valid_until->format('d.m.Y') }}</p>@endif
             @if($selected->acceptance_note)<p>{{ $selected->acceptance_note }}</p>@endif
-            <div class="ops-actions">@if($selected->status === 'draft')<x-ui.buttons.button-basic type="button" mode="primary" wire:click="issue" wire:loading.attr="disabled">Angebot festhalten</x-ui.buttons.button-basic>@elseif($selected->status === 'offered')<x-ui.buttons.button-basic type="button" mode="primary" wire:click="$set('acceptanceOpen', true)">Zusage dokumentieren</x-ui.buttons.button-basic>@endif</div>
         @endif
+        <x-slot:footer>
+            <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')">Schließen</x-ui.buttons.button-basic>
+            @if($selected?->status === 'draft')
+                <x-ui.buttons.button-basic type="button" mode="primary" wire:click="issue" wire:loading.attr="disabled">Angebot festhalten</x-ui.buttons.button-basic>
+            @elseif($selected?->status === 'offered')
+                <x-ui.buttons.button-basic type="button" mode="primary" wire:click="$set('acceptanceOpen', true)">Zusage dokumentieren</x-ui.buttons.button-basic>
+            @endif
+        </x-slot:footer>
     </x-operations.modal>
     <x-operations.modal wire:model="acceptanceOpen" title="Kundenzusage">
         <form wire:submit="accept" class="ops-stack"><x-operations.field label="Person, Zeitpunkt und Referenz" model="note" type="textarea" required /><x-ui.forms.checkbox wire:model="authorized" required label="Berechtigten Kundenkontakt bestätigt" /><x-ui.buttons.button-basic type="submit" mode="primary" wire:loading.attr="disabled">Zusage speichern</x-ui.buttons.button-basic></form>

@@ -35,22 +35,27 @@ trait SupportsServiceTableSelection
         $this->selectedServiceRows = array_values(array_intersect($this->selectedServiceRows, $this->visibleServiceRows));
     }
 
-    public function toggleServiceSelection(int $id): void
+    public function toggleServiceSelection(int $id, ?bool $selected = null): void
     {
         $ids = $this->currentSelectableServiceRows();
         abort_unless($id > 0 && in_array($id, $ids, true), 404);
         $this->selectedServiceRows = array_values(array_intersect($this->selectedServiceRows, $ids));
-        if (in_array($id, $this->selectedServiceRows, true)) {
+        $alreadySelected = in_array($id, $this->selectedServiceRows, true);
+        if ($selected === $alreadySelected) {
+            return;
+        }
+        if ($alreadySelected) {
             $this->selectedServiceRows = array_values(array_diff($this->selectedServiceRows, [$id]));
         } else {
             $this->selectedServiceRows[] = $id;
         }
     }
 
-    public function toggleSelectAllServices(): void
+    public function toggleSelectAllServices(?bool $selected = null): void
     {
         $ids = $this->currentSelectableServiceRows();
-        $this->selectedServiceRows = $ids !== [] && array_diff($ids, $this->selectedServiceRows) === [] ? [] : $ids;
+        $selected ??= array_diff($ids, $this->selectedServiceRows) !== [];
+        $this->selectedServiceRows = $selected ? $ids : [];
     }
 
     public function clearServiceSelection(): void

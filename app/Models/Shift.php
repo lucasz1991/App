@@ -104,6 +104,16 @@ class Shift extends Model
                 'section_label' => $section->label ?: $section->starts_at->timezone($section->timezone)->format('H:i')]]);
     }
 
+    public function planningActivityRules(): \Illuminate\Support\Collection
+    {
+        $rules = $this->sectionActivityRules()->values();
+        if ($main = $this->planningActivityRequirements()) {
+            $rules->push($main);
+        }
+
+        return $rules;
+    }
+
     public function getRouteKeyName(): string
     {
         return 'public_id';

@@ -11,6 +11,7 @@ use App\Services\Operations\OperationsReminderService;
 use App\Services\Operations\PersonnelScopeService;
 use App\Services\Operations\UnifiedOperationsInboxService;
 use App\Support\Operations\OperationsAccess;
+use App\Support\Operations\WorkforcePlanningSchema;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -49,6 +50,17 @@ class AttentionCenter extends Component
     public string $until = '';
 
     public string $search = '';
+
+    #[Locked]
+    public string $dutyFilter = 'all';
+
+    public function setDutyFilter(string $filter): void
+    {
+        $this->access();
+        abort_unless($this->tab === 'board' && in_array($filter, ['all', 'overdue'], true), 422);
+        $this->dutyFilter = $filter;
+        $this->resetPage();
+    }
 
     #[Locked]
     public bool $embedded = false;
@@ -199,8 +211,8 @@ class AttentionCenter extends Component
     {
         $this->access();
         abort_unless(! $this->personal && $this->mode === 'monitor', 403);
-        app(OperationsDutyMonitorService::class)->escalate($assignmentId, $planRevision, auth()->user());
-        session()->flash('operations.saved', 'Fall zur Prüfung angelegt.');
+        $case = app(OperationsDutyMonitorService::class)->escalate($assignmentId, $planRevision, auth()->user());
+        session()->flash('operations.saved', $case->wasRecentlyCreated ? 'Prüffall #'.$case->id.' angelegt.' : 'Prüffall #'.$case->id.' besteht bereits.');
     }
 
     public function render()
@@ -209,9 +221,10 @@ class AttentionCenter extends Component
         $actor = auth()->user();
         $preferencesReady = app(OperationsReminderService::class)->ready();
         $profilesReady = app(OperationsDutyMonitorService::class)->ready();
+        $periodError = $this->tab === 'board' ? OperationsDutyMonitorService::periodError($this->from, $this->until) : null;
         $items = match ($this->tab) {
             'inbox' => app(UnifiedOperationsInboxService::class)->items($actor, $this->personal),
-            'board' => app(OperationsDutyMonitorService::class)->board($actor, $this->from, $this->until)->map(fn ($row) => (object) $row),
+            'board' => $periodError ? collect() : app(OperationsDutyMonitorService::class)->board($actor, $this->from, $this->until)->map(fn ($row) => (object) $row),
             'profiles' => $profilesReady ? OperationsMonitorProfile::orderBy('is_active', 'desc')->orderBy('name')->get() : collect(),
             'reminders' => $preferencesReady ? ($this->personal ? OperationsReminderPreference::where('user_id', $actor->id) : app(PersonnelScopeService::class)->applyRelatedQuery(OperationsReminderPreference::query(), $actor, 'employees.master-data.edit'))->orderBy('kind')->get() : collect(),
         };
@@ -221,6 +234,15 @@ class AttentionCenter extends Component
         if (filled($this->search)) {
             $items = $items->filter(fn ($row) => str_contains(mb_strtolower(($row->title ?? $row->name ?? OperationsReminderService::KINDS[$row->kind] ?? '').' '.($row->subject ?? $row->user_name ?? '')), mb_strtolower(mb_substr($this->search, 0, 100))));
         }
+        $canCreateCase = $this->tab === 'board' && $profilesReady && WorkforcePlanningSchema::ready();
+        $dutyCounts = [];
+        if ($this->tab === 'board') {
+            $overdue = $items->whereIn('state', OperationsDutyMonitorService::OVERDUE_STATES);
+            $dutyCounts = ['all' => $items->count(), 'overdue' => $overdue->count()];
+            if ($this->dutyFilter === 'overdue') {
+                $items = $overdue;
+            }
+        }
         $items = $items->map(function ($item) {
             $item->view_tab = $this->tab;
 
@@ -228,9 +250,10 @@ class AttentionCenter extends Component
         });
         $page = $this->getPage();
         $items = new LengthAwarePaginator($items->forPage($page, 25)->values(), $items->count(), 25, $page, ['path' => request()->url()]);
-        $users = $this->personal ? collect() : ($actor->can('employees.master-data.edit') ? app(PersonnelScopeService::class)->applyUsers(User::where('role', 'staff')->where('status', true), $actor, 'employees.master-data.edit')->orderBy('name')->get(['id', 'name']) : collect());
-        $managers = $profilesReady && ! $this->personal ? User::where('status', true)->get(['id', 'name', 'role', 'status', 'current_team_id'])->filter(fn ($user) => $user->can('operations.manage')) : collect();
+        $pageCases = $canCreateCase ? app(OperationsDutyMonitorService::class)->casesForPage($items->getCollection()) : collect();
+        $users = $this->personal || $this->tab !== 'reminders' || ! $this->formOpen ? collect() : ($actor->can('employees.master-data.edit') ? app(PersonnelScopeService::class)->applyUsers(User::where('role', 'staff')->where('status', true), $actor, 'employees.master-data.edit')->orderBy('name')->get(['id', 'name']) : collect());
+        $managers = $profilesReady && $this->tab === 'profiles' && $this->formOpen ? User::where('status', true)->get(['id', 'name', 'role', 'status', 'current_team_id'])->filter(fn ($user) => $user->can('operations.manage')) : collect();
 
-        return view('livewire.operations.attention-center', compact('items', 'users', 'managers', 'preferencesReady', 'profilesReady'));
+        return view('livewire.operations.attention-center', compact('items', 'users', 'managers', 'preferencesReady', 'profilesReady', 'dutyCounts', 'periodError', 'canCreateCase', 'pageCases'));
     }
 }

@@ -89,6 +89,24 @@ class OperationsAttentionTest extends TestCase
         return app(OperationsDutyMonitorService::class)->saveProfile(array_merge(['name' => 'QA Toleranz', 'start_grace_minutes' => 5, 'end_grace_minutes' => 15, 'responsible_user_id' => $this->manager->id, 'auto_cases' => false, 'is_active' => true], $extra), $this->manager);
     }
 
+    public function test_duty_board_filters_due_reports_and_recovers_from_invalid_dates(): void
+    {
+        $this->profile();
+        $missing = $this->assignment('2027-05-12T08:00', '2027-05-12T15:00');
+        $this->assignment('2027-05-12T12:00', '2027-05-12T18:00');
+        $board = Livewire::actingAs($this->manager)->test(AttentionCenter::class, ['mode' => 'monitor'])
+            ->assertSee('Alle Dienste (2)')->assertSee('Überfällige Meldungen (1)')
+            ->call('setDutyFilter', 'overdue')->assertSee('Startmeldung fehlt')->assertDontSee('Geplant')
+            ->assertSee('Prüffall anlegen');
+        $this->assertSame(0, StaffingCase::count());
+        $board->call('escalate', $missing->id, 1)->assertSee('angelegt.')->assertSee('öffnen')->assertDontSee('Prüffall anlegen')
+            ->call('escalate', $missing->id, 1)->assertSee('besteht bereits.');
+        $this->assertSame(1, StaffingCase::count());
+        $board->set('until', '2027-05-01')->assertSee('gültigen Zeitraum')
+            ->set('until', '2027-08-01')->assertSee('31 Kalendertage')
+            ->set('until', '2027-05-12')->assertSee('Startmeldung fehlt');
+    }
+
     public function test_reminders_are_opt_in_and_idempotent_without_time_mutation(): void
     {
         $this->assignment();

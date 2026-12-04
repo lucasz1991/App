@@ -74,7 +74,7 @@ class ServiceOrdersSharedPresentationTest extends TestCase
         foreach ([[$orders, 'orders', 'selectOrder', 'openDetails'], [$services, 'service-overview', 'openServiceDetails', 'openServiceDetails']] as [$component, $key, $selection, $details]) {
             $xpath = $this->xpath($component->html());
             $table = $this->table($xpath, $key);
-            $this->assertSame(['', ...self::CELL_LABELS], $this->texts($xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"]', $table)));
+            $this->assertSame([$key === 'orders' ? 'Diese Seite' : '', ...self::CELL_LABELS], $this->texts($xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"]', $table)));
             $this->assertSame(1, $xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"][1]//button[@data-table-selection-toggle]', $table)->length);
             $row = $xpath->query('.//*[@data-table-row-interactive]', $table)->item(0);
             $this->assertInstanceOf(DOMElement::class, $row);
@@ -121,7 +121,8 @@ class ServiceOrdersSharedPresentationTest extends TestCase
             $this->assertStringNotContainsString('servicesPage', $action);
         }
 
-        $component->call('nextPage', 'ordersPage');
+        $component->call('toggleSelectAllServices', true)->assertSee('50 Leistungen ausgewählt')
+            ->call('nextPage', 'ordersPage')->assertSet('selectedServiceRows', []);
         $table = $this->table($this->xpath($component->html()), 'orders');
         $this->assertSame('2', $table->getAttribute('data-list-page'));
         $this->assertSame('true', $table->getAttribute('data-list-has-previous'));
@@ -207,21 +208,23 @@ class ServiceOrdersSharedPresentationTest extends TestCase
         }
     }
 
-    public function test_order_controls_share_the_first_header_row_without_duplicating_the_filter_toolbar(): void
+    public function test_page_selection_is_scoped_idempotent_and_announced_at_the_list(): void
     {
+        $order = $this->order();
         $this->order();
         $component = Livewire::actingAs($this->admin)->test(Orders::class, ['consolidated' => true]);
         $xpath = $this->xpath($component->html());
-        $this->assertSame(1, $xpath->query('//template[@*[name()="x-teleport" and .="[data-page-header-search]"]]//*[@data-orders-list-controls]')->length);
+        $this->assertSame(1, $xpath->query('//*[@data-orders-list-scroll]/*[@data-service-selection-controls]')->length);
         $this->assertSame(1, $xpath->query('//template[@*[name()="x-teleport" and .="[data-page-header-actions]"]]//*[@data-orders-filter-trigger]')->length);
-        $bulk = $xpath->query('//*[@data-orders-list-controls]//*[@data-service-selection-controls]//*[@data-tables-bulk]')->item(0);
-        $this->assertInstanceOf(DOMElement::class, $bulk);
-        $this->assertSame(0, $xpath->query('.//button[@*[name()="wire:click" and .="toggleSelectAllServices"]]', $bulk)->length);
-        $this->assertSame(1, $xpath->query('//*[@role="columnheader"]//button[@data-table-selection-toggle and @*[name()="wire:click" and .="toggleSelectAllServices"]]')->length);
-        $this->assertSame(0, $xpath->query('//*[@data-tables-bulk-unavailable]')->length);
-        $component->call('toggleSelectAllServices');
+        $this->assertSame(1, $xpath->query('//*[@role="columnheader"]//button[@data-table-selection-toggle and @*[name()="wire:click" and .="toggleSelectAllServices(true)"]]')->length);
+        $component->call('toggleServiceSelection', $order->id, true)
+            ->call('toggleServiceSelection', $order->id, true)
+            ->assertSet('selectedServiceRows', [$order->id])->assertSee('1 Leistung ausgewählt');
         $selected = $this->xpath($component->html());
         $this->assertSame(1, $selected->query('//*[@data-service-selection-clear and @*[name()="wire:click" and .="clearServiceSelection"]]')->length);
+        $component->call('toggleSelectAllServices', true)->call('toggleSelectAllServices', true)
+            ->assertSee('2 Leistungen ausgewählt')->call('clearServiceSelection')->assertSet('selectedServiceRows', [])
+            ->call('toggleServiceSelection', $order->id, true)->set('search', 'Unbekannte Leistung')->assertSet('selectedServiceRows', []);
         $this->assertGreaterThan(0, $xpath->query('//*[@data-autosave-model="perPage"]')->length);
         $this->assertSame(0, $xpath->query('//*[@data-tables-toolbar]')->length);
         $this->assertSame(0, $xpath->query('//*[@data-orders-list-scroll]//*[@data-orders-list-controls]')->length);
@@ -258,7 +261,7 @@ class ServiceOrdersSharedPresentationTest extends TestCase
         $table = $this->table($xpath, 'orders');
         $this->assertFalse($table->hasAttribute('data-table-scroll'));
         $this->assertSame('ordersPage', $table->getAttribute('data-list-page-name'));
-        $this->assertSame(['', ...self::CELL_LABELS], $this->texts($xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"]', $table)));
+        $this->assertSame(['Diese Seite', ...self::CELL_LABELS], $this->texts($xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"]', $table)));
         $this->assertSame(1, $xpath->query('.//*[@role="table"]/*[@role="row"]/*[@role="columnheader"][1]//button[@data-table-selection-toggle]', $table)->length);
         $this->assertSame(0, $xpath->query('//template[starts-with(@*[name()="x-teleport"],"[data-page-header-")]')->length);
         $this->assertSame(1, $xpath->query('//nav[@data-table-pagination-key="orders"]')->length);

@@ -569,3 +569,35 @@ html.dark .rt-unified-inbox__more summary { border-color: #334155; }
     .rt-unified-inbox__select [role="combobox"] > span:first-child { flex: none; }
     .rt-unified-inbox__select [role="combobox"] > span:first-child > span, .rt-unified-inbox__select [role="combobox"] > span:last-child { display: none; }
 }
+
+@media (max-width: 767.98px) {
+    [data-commercial-offer-list] .rt-table-row { padding-inline: 12px; }
+    [data-commercial-offer-list] .rt-table-record__title { width: 100%; }
+    [data-commercial-offer-list] .rt-table-row-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 8px;
+    }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column][data-rt-table-label] {
+        display: block;
+        padding: 2px 4px;
+    }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column]::before { display: none; }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column='case'] { grid-column: 1 / -1 !important; }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column='revision'][data-rt-table-label] { display: none; }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column='total'] { grid-column: 1 !important; }
+    [data-commercial-offer-list] .rt-table-core .rt-table-row-grid > [data-offer-column='status'] { grid-column: 2 !important; justify-self: end; }
+    [data-commercial-offer-list] .rt-table-record__meta { margin-top: 0; }
+}
+
+/* Keep the duty board inside the workspace when both status counts are visible. */
+[data-duty-monitor-board] {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 639px) {
+    [data-duty-monitor-board] .rt-status-menu__group {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+}

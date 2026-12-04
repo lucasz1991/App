@@ -27,7 +27,7 @@
         ['label' => 'Status', 'key' => 'status', 'width' => 'minmax(0,.8fr)', 'sortable' => true],
     ];
     if ($hasSelection) {
-        array_unshift($columns, ['label' => 'Auswahl', 'key' => 'selection', 'width' => '44px']);
+        array_unshift($columns, ['label' => 'Auswahl', 'key' => 'selection', 'width' => $tableKey === 'orders' ? '100px' : '44px']);
         // Only the synthetic presentation row gets checkbox metadata, never an Order/Shift.
         $selectionRows = collect($items->items())->map(function ($item) use ($bulkSelectedItems, $bulkSelectionAction) {
             $row = clone $item;
@@ -50,6 +50,9 @@
         <x-slot:selectionHeader>
             <x-tables.selection-toggle action="toggleSelectAllServices"
                 label="Leistungen dieser Seite auswählen oder Auswahl aufheben"
+                :visible-label="$tableKey === 'orders' ? 'Diese Seite' : null"
+                :arguments="$tableKey === 'orders' ? [$pageSelectionState !== 'true'] : null"
+                target="toggleServiceSelection,clearServiceSelection" wire:loading.attr="disabled"
                 :state="$pageSelectionState" :disabled="$pageSelectionIds === []" />
         </x-slot:selectionHeader>
     @endif

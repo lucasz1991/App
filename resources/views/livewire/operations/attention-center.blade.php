@@ -1,4 +1,4 @@
-<section class="rt-ops ops-stack min-w-0 {{ $personal ? 'rt-personal-tasks-list' : '' }}" aria-label="{{ $mode === 'monitor' ? 'Leitstelle' : ($personal ? 'Meine Aufgaben' : 'Arbeitsliste') }}">
+<section class="rt-ops ops-stack min-w-0 {{ $personal ? 'rt-personal-tasks-list' : '' }}" @if($tab === 'board') data-duty-monitor-board @endif aria-label="{{ $mode === 'monitor' ? 'Leitstelle' : ($personal ? 'Meine Aufgaben' : 'Arbeitsliste') }}">
     @if($personal)
         @include('livewire.operations.partials.personal-tasks')
     @else
@@ -18,16 +18,31 @@
         @elseif($tab === 'reminders')<x-ui.buttons.button-basic type="button" wire:click="edit">Erinnerung anlegen</x-ui.buttons.button-basic>@endif
     </header>
     <x-operations.feedback />
+    @if($tab === 'board')
+        <x-ui.navigation.status-menu label="Dienststand filtern" action="setDutyFilter"
+            :options="['all' => 'Alle Dienste', 'overdue' => 'Überfällige Meldungen']" :value="$dutyFilter"
+            :icons="['all' => 'fa-clipboard-list', 'overdue' => 'fa-clock']" :counts="$dutyCounts" />
+    @endif
     <x-tables.toolbar :title="$tab === 'board' ? 'Dienststand filtern' : 'Arbeitsliste durchsuchen'" :id="'attention-filters-'.$this->getId()">
-        <x-slot:search><x-ui.forms.search wire:model.live.debounce.300ms="search" placeholder="Arbeitsliste durchsuchen" /></x-slot:search>
-        @if($tab === 'board')<x-operations.field label="Von" model="from" type="date" /><x-operations.field label="Bis" model="until" type="date" />@endif
+        <x-slot:search><x-ui.forms.search wire:model.live.debounce.300ms="search" :placeholder="$tab === 'board' ? 'Mitarbeiter oder Dienst suchen' : 'Arbeitsliste durchsuchen'" /></x-slot:search>
+        @if($tab === 'board')<x-operations.field label="Von" model="from" type="date" live /><x-operations.field label="Bis" model="until" type="date" live />@endif
     </x-tables.toolbar>
+    @php
+        $emptyMessage = match (true) {
+            $tab === 'board' && $periodError !== null => $periodError,
+            $tab === 'board' && filled($search) => 'Keine passenden Dienste für diese Suche.',
+            $tab === 'board' && $dutyFilter === 'overdue' => 'Keine überfälligen Meldungen im Zeitraum.',
+            $tab === 'board' => 'Keine Dienste im gewählten Zeitraum.',
+            $tab === 'reminders' => 'Noch keine Erinnerungen angelegt.',
+            default => 'Keine offenen Einträge.',
+        };
+    @endphp
     <x-tables.table :columns="match($tab) {
         'board'=>[['label'=>'Mitarbeiter / Dienst','key'=>'duty'],['label'=>'Plan / Meldung','key'=>'period'],['label'=>'Dienststand','key'=>'state'],['label'=>'Aktion','key'=>'actions']],
         'profiles'=>[['label'=>'Profil','key'=>'name'],['label'=>'Toleranzen','key'=>'tolerances'],['label'=>'Status','key'=>'active'],['label'=>'Aktion','key'=>'actions']],
         'reminders'=>[['label'=>'Erinnerung','key'=>'preference'],['label'=>'Vorlauf / Ruhefenster','key'=>'quiet'],['label'=>'Status','key'=>'active'],['label'=>'Aktion','key'=>'actions']],
         default=>[['label'=>'Vorgang','key'=>'work_item'],['label'=>'Frist / Status','key'=>'due'],['label'=>'Aktion','key'=>'actions']],
-    }" :items="$items" row-view="components.tables.rows.planning.attention-record-row" :empty="$tab === 'reminders' ? 'Noch keine Erinnerungen angelegt.' : 'Keine offenen Einträge.'" />
+    }" :items="$items" row-view="components.tables.rows.planning.attention-record-row" :row-context="['canCreateCase' => $canCreateCase, 'pageCases' => $pageCases]" :label="$tab === 'board' ? 'Dienststand der Leitstelle' : 'Ergebnisliste'" :empty="$emptyMessage" />
     <x-tables.pagination :paginator="$items" />
     @endif
     @php($attentionFormId = 'attention-form-'.$this->getId())

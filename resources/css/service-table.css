@@ -315,3 +315,25 @@ body:has(#main-content [data-orders-list-scroll]) { height: 100%; min-height: 0;
     .rt-disposition-page:has([data-service-overview]) [data-page-header]:not(.rt-page-header--compact) .rt-shift-plan-header-action { gap: 4px; }
     .rt-disposition-page:has([data-service-overview]) [data-page-header]:not(.rt-page-header--compact) .rt-shift-plan-distribution-trigger.rt-ui-button { width: 44px; min-width: 44px; padding-inline: 2px; }
 }
+
+.rt-order-selection-bar {
+    flex: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-bottom: 6px;
+    padding: 4px 12px;
+    border-inline-start: 3px solid var(--rt-shell-accent);
+    border-radius: 8px;
+    background: var(--rt-shell-surface-solid);
+    color: var(--rt-shell-text);
+    font-size: 13px;
+}
+.rt-order-selection-bar[data-service-selection-controls]:not(:has(strong)) { display: none; }
+.rt-order-selection-clear { min-height: 44px; color: var(--rt-shell-muted); }
+.rt-order-selection-clear:focus-visible { outline: 2px solid var(--rt-shell-accent); outline-offset: 2px; }
+.rt-order-selection-bar .rt-table-bulk-trigger { width: auto; padding-inline: 8px; }
+.rt-order-selection-bar .rt-table-bulk-trigger svg { display: none; }
+.rt-service-table .rt-table-select-trigger:has(.rt-selection-scope) { width: auto; min-height: 44px; gap: 4px; padding-inline: 5px; }
+.rt-selection-scope { white-space: nowrap; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: normal; }
+.rt-service-table .rt-table-mobile-selection:has(.rt-selection-scope) { flex-basis: auto; }

@@ -51,7 +51,7 @@
         <livewire:operations.ai-planning-helper :shift-id="$selectedShift->id" :key="'ai-planning-shift-'.$selectedShift->id.'-'.$selectedShift->revision" />
         <section class="rt-staffing-section" aria-label="Mitarbeitende finden" data-staffing-candidates>
             <div class="rt-staffing-heading">
-                <div><h3>Mitarbeitende finden</h3><p>Kernregeln zuerst · Fahrten werden für angezeigte Personen ergänzt</p></div>
+                <h3>Mitarbeitende finden</h3>
                 @if($candidatesReady)<span class="rt-staffing-count">{{ $candidateTotal }}</span>@endif
             </div>
             @if(!$candidatesReady)
@@ -60,6 +60,19 @@
                     <button type="button" wire:click="loadStaffingCandidates" wire:loading.attr="disabled">Liste laden</button>
                 </div>
             @else
+                @php
+                    $unconfirmedActivities = $selectedShift->planningActivityRules()->filter(fn ($rule) => empty($rule['confirmed']));
+                    $unconfirmedTitles = $unconfirmedActivities->map(fn ($rule) => $rule['title'] ?? $rule['code'] ?? null)->filter()->unique()->join(', ');
+                @endphp
+                @if($unconfirmedActivities->isNotEmpty())
+                    <div class="rt-staffing-warning" data-staffing-catalog-block>
+                        <strong><i class="far fa-exclamation-triangle" aria-hidden="true"></i> Katalogfreigabe fehlt</strong>
+                        <p>Für {{ $unconfirmedTitles ?: 'diese Schicht' }} fehlt die Freigabe der Tätigkeitsanforderungen.</p>
+                        @if(auth()->user()?->isAdmin() && auth()->user()->can('settings.manage'))
+                            <a class="rt-staffing-text-button" href="{{ route('admin.settings', ['tab' => 'activities']) }}">Katalog öffnen</a>
+                        @endif
+                    </div>
+                @endif
                 @php($pendingTravelIds = $candidates->filter(fn($person) => $person->staffing_state !== 'blocked' && (($person->planning_travel['route_state'] ?? '') === 'pending' || !isset($planningTravel[$selectedShift->id][$person->id])))->pluck('id')->all())
                 @if(\App\Support\Routing\TomTomSettings::all()['enabled'] && $pendingTravelIds && empty($planningTravelAutoLoaded[$staffingTravelAutoKey]))
                     <div x-data x-intersect.once="$wire.loadShiftTravel({{ $selectedShift->id }})" wire:key="candidate-travel-load-{{ $staffingTravelAutoKey }}" role="status" class="rt-staffing-note">Fahrzeiten werden nachgeladen …</div>

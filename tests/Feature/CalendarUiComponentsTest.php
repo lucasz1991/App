@@ -70,7 +70,7 @@ class CalendarUiComponentsTest extends TestCase
         $html = Livewire::actingAs($admin)->test(Calendar::class)->html();
         $day = substr($html, strpos($html, 'data-calendar-day="2026-09-17"'));
         $day = substr($day, 0, strpos($day, '</section>'));
-        $this->assertStringContainsString('2 offen', $day);
+        $this->assertStringContainsString('2 Plätze offen', $day);
         $this->assertStringContainsString('data-calendar-state="staffed"', $day);
         // Lücken zuerst, auch wenn die besetzte Schicht früher beginnt.
         $this->assertLessThan(strpos($day, 'data-calendar-shift="'.$staffed->id.'"'), strpos($day, 'data-calendar-shift="'.$open->id.'"'));
@@ -232,7 +232,8 @@ class CalendarUiComponentsTest extends TestCase
         Livewire::actingAs($admin)->test(Calendar::class)->call('showDay', $date)
             ->assertViewHas('days', fn ($days) => $days->count() === 1 && $days->first()['date']->toDateString() === $date)
             ->assertViewHas('shifts', fn ($shifts) => $shifts->modelKeys() === [$overnight->id, $inside->id])
-            ->assertViewHas('shiftCount', 2)->assertViewHas('requiredCount', 4)->assertViewHas('openCount', 4);
+            ->assertViewHas('shiftCount', 2)->assertViewHas('requiredCount', 4)->assertViewHas('openCount', 4)
+            ->assertViewHas('openShiftCount', 2)->assertSee('4 offene Plätze')->assertSee('2 Schichten mit Bedarf');
     }
 
     public static function berlinClockChangeDates(): array

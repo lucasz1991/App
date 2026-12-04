@@ -139,10 +139,7 @@ class StaffEligibilityService
             ? $query(ShiftBundleSnapshot::where('shift_id', $shift->id))->get()
                 ->flatMap(fn ($snapshot) => collect($snapshot->requirements)->where('mandatory', true)->pluck('id'))->unique()->values()
             : collect();
-        $activities = $shift->sectionActivityRules()->values();
-        if ($mainActivity = $shift->planningActivityRequirements()) {
-            $activities->push($mainActivity);
-        }
+        $activities = $shift->planningActivityRules();
         $mandatory = $activities->flatMap(fn ($activity) => collect($activity['requirements'] ?? [])->where('mandatory', true)->pluck('id'));
         $snapshotIds = $snapshotIds->merge($mandatory)->unique()->values();
         $eligibleTeam = User::dutyStaff()->whereKey($users->pluck('id')->all())->pluck('id')->flip();

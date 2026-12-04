@@ -20,7 +20,7 @@
         <x-tables.filter-field label="Status" for="case-offer-status"><x-ui.forms.select id="case-offer-status" wire:model.live="status"><option value="all">Alle Stände</option><option value="draft">Entwürfe</option><option value="offered">Angeboten</option><option value="accepted">Zugesagt</option></x-ui.forms.select></x-tables.filter-field>
     </x-tables.toolbar>
     @endif
-    <x-tables.table :columns="[['label'=>'Vorgang / Kunde','key'=>'case'],['label'=>'Angebotsstand','key'=>'revision'],['label'=>'Betrag netto','key'=>'total'],['label'=>'Status','key'=>'status']]" :items="$offers" :flush-top="$headerInPage" :scroll-body="$headerInPage" label="Angebote" data-disposition-list-table detail-action="select" row-view="components.tables.rows.offers.case-offer-row" table-key="case-offers" data-table-pagination-key="case-offers" empty="Keine Angebote für diese Auswahl.">
+    <x-tables.table :columns="[['label'=>'Vorgang / Kunde','key'=>'case'],['label'=>'Angebotsstand','key'=>'revision'],['label'=>'Betrag netto','key'=>'total'],['label'=>'Status','key'=>'status']]" :items="$offers" :flush-top="$headerInPage" :scroll-body="$headerInPage" label="Angebote" data-disposition-list-table data-commercial-offer-list :row-tab-stop="false" :detail-on-click="true" detail-action="select" row-view="components.tables.rows.offers.case-offer-row" table-key="case-offers" data-table-pagination-key="case-offers" empty="Keine Angebote für diese Auswahl.">
         @if($offers->isEmpty())
             <x-slot:empty>
                 <x-ui.empty-state variant="inline" :title="$this->activeFilterCount() ? 'Keine Angebote für diese Auswahl.' : 'Noch keine Angebote vorhanden.'">
