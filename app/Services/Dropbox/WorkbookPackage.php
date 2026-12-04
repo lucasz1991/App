@@ -111,7 +111,7 @@ class WorkbookPackage
         }));
     }
 
-    public function planningSheets(): array
+    public function sharedStrings(): array
     {
         $strings = [];
         if (isset($this->parts['xl/sharedStrings.xml'])) {
@@ -119,6 +119,13 @@ class WorkbookPackage
                 $strings[] = $item->textContent;
             }
         }
+
+        return $strings;
+    }
+
+    public function planningSheets(): array
+    {
+        $strings = $this->sharedStrings();
         $names = [];
         foreach ($this->sheets() as $name => $part) {
             if (in_array(WorkbookReader::normalize($name), ['kontaktliste extern dl', 'kontaktliste rail time', 'kontaktliste railtime', 'mitarbeiterverfügbarkeit', 'app-verfügbarkeiten'], true)) {

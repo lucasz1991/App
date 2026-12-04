@@ -15,7 +15,7 @@ final class WorkbookRevisionCache
     {
         if ($connection->isLocalImport()) {
             $download = $client->downloadSource($connection, $source);
-            $download['parsed'] = $prepared ?? app(WorkbookReader::class)->read($download['bytes'], $source->profile);
+            $download['parsed'] = $prepared ?? $this->parse($download['bytes'], $source);
 
             return $download;
         }
@@ -52,7 +52,7 @@ final class WorkbookRevisionCache
         }
 
         $download = $client->downloadSource($connection, $source);
-        $download['parsed'] = app(WorkbookReader::class)->read($download['bytes'], $source->profile);
+        $download['parsed'] = $this->parse($download['bytes'], $source);
         $this->store($connection, $source, $download['metadata'], $download['bytes'], $download['parsed'], $replacementPreview);
 
         return $download;
@@ -79,12 +79,20 @@ final class WorkbookRevisionCache
         });
     }
 
+    private function parse(string $bytes, DropboxSource $source): array
+    {
+        return $source->profile === 'vacation'
+            ? app(VacationPlannerReader::class)->read($bytes, $source->name)
+            : app(WorkbookReader::class)->read($bytes, $source->profile);
+    }
+
     private function identity(DropboxConnection $connection, DropboxSource $source, array $metadata): array
     {
         return [
             $connection->id, $connection->generation, $source->file_id, $source->profile,
             WorkbookReader::CACHE_VERSION, config('dropbox.max_file_bytes'), config('dropbox.max_uncompressed_bytes'),
             $metadata['rev'], $metadata['content_hash'] ?? null,
+            ...($source->profile === 'vacation' ? [VacationPlannerImport::VERSION, mb_strtolower($source->name)] : []),
         ];
     }
 

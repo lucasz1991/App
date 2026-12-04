@@ -23,6 +23,7 @@ use App\Services\Dropbox\SyncGuard;
 use App\Services\Dropbox\SyncHealth;
 use App\Services\Dropbox\SyncLabels;
 use App\Services\Dropbox\TemplateService;
+use App\Services\Dropbox\VacationPlannerImport;
 use App\Services\Dropbox\WeekFileMatcher;
 use App\Services\Dropbox\WorkbookReader;
 use App\Services\Dropbox\WorkLedger;
@@ -53,6 +54,9 @@ class DropboxSettings extends Component
 
     #[Locked]
     public ?int $recordId = null;
+
+    #[Locked]
+    public ?int $vacationSourceId = null;
 
     #[Locked]
     public string $recordHash = '';
@@ -508,6 +512,15 @@ class DropboxSettings extends Component
         $this->notice = 'Abschlussabgleich gestartet. Erst nach konfliktfreiem Abgleich und Archivierung wird die Kopplung beendet.';
     }
 
+    public function showVacationEntries(int $sourceId): void
+    {
+        $connection = $this->connection();
+        abort_unless(VacationPlannerImport::enabled($connection), 403);
+        $source = DropboxSource::where('connection_id', $connection->id)->where('profile', 'vacation')->findOrFail($sourceId);
+        $this->vacationSourceId = $this->vacationSourceId === $source->id ? null : $source->id;
+        $this->resetPage('vacationPage');
+    }
+
     private function sourceReport(DropboxSource $source): ?array
     {
         $report = $source->last_report;
@@ -520,7 +533,7 @@ class DropboxSettings extends Component
 
         $count = static fn ($value): int => is_numeric($value) ? max(0, (int) $value) : 0;
         $detected = $stored = [];
-        foreach (['planning', 'contacts', 'competencies', 'availability_notes', 'availability_cells', 'availability_submissions', 'qualification_reports'] as $key) {
+        foreach (['planning', 'contacts', 'competencies', 'availability_notes', 'availability_cells', 'availability_submissions', 'qualification_reports', 'vacation_markers'] as $key) {
             $detected[$key] = $count(data_get($report, 'detected.'.$key));
             $stored[$key] = $count(data_get($report, 'stored.'.$key));
         }
@@ -559,6 +572,9 @@ class DropboxSettings extends Component
 
         return [
             'detected' => $detected, 'stored' => $stored, 'missing' => $missing,
+            'vacation_matched' => $count(data_get($report, 'stored.vacation_matched')),
+            'vacation_sheets' => $count(data_get($report, 'vacation.calendar_sheets')),
+            'vacation_days' => $count(data_get($report, 'vacation.calendar_days')),
             'ignored_sheets' => $ignoredSheets, 'issue_examples' => $examples,
             'generated_at' => $generatedAt, 'preview' => (bool) ($report['preview'] ?? false),
             'complete' => (bool) ($report['complete'] ?? false),
@@ -587,6 +603,12 @@ class DropboxSettings extends Component
     {
         return match ($reason) {
             'embedded_images_unread' => 'Eingebettete Bilder: enthaltene Tabellen werden nicht als Excel-Zellen gelesen',
+            'vacation_filename_year', 'vacation_year_mismatch' => 'Kalendertage stimmen nicht mit dem Quellenjahr überein',
+            'vacation_months_incomplete', 'vacation_calendar_header' => 'Monatsblätter oder Kalenderachse unvollständig',
+            'vacation_legend_missing' => 'Eindeutige Kalenderlegende fehlt',
+            'vacation_conflicting_marks' => 'Unterschiedliche Markierungen für denselben Kalendertag',
+            'vacation_unknown_mark' => 'Kalenderinhalt ohne eindeutiges Legendenkürzel',
+            'vacation_unidentified_subject', 'vacation_person_unresolved' => 'Personenbezug nicht eindeutig',
             'missing_employee', 'employee_missing' => 'Mitarbeiterangabe fehlt in der Einsatzzeile',
             'employee_unresolved', 'unknown_employee' => 'Mitarbeiter noch keinem Konto zugeordnet',
             'planning_headers_missing', 'unknown_layout', 'unsupported_layout' => 'Blattaufbau nicht erkannt',
@@ -616,10 +638,21 @@ class DropboxSettings extends Component
         }
         $selectedConflict = $ready && $this->conflictId ? DropboxConflict::where('connection_id', $this->connectionId)->find($this->conflictId) : null;
         $sources = $ready ? DropboxSource::where('connection_id', $this->connectionId)->orderByDesc('first_seen_at')->get() : collect();
+        $vacation = $this->panel === 'sources' && $this->vacationSourceId ? $sources->firstWhere('id', $this->vacationSourceId) : null;
+        $vacationEntries = null;
+        if ($vacation?->profile === 'vacation' && ! in_array($vacation->state, ['missing', 'excluded'], true)
+            && $connection && VacationPlannerImport::enabled($connection) && app(SyncGuard::class)->pathAllowed($connection, $vacation->path)
+            && $vacation->processed_rev === $vacation->rev && ($vacation->last_report['vacation']['publishable'] ?? false)
+            && empty($vacation->last_report['error_code']) && Schema::hasTable('dropbox_vacation_entries')) {
+            $vacationEntries = DB::table('dropbox_vacation_entries as e')->leftJoin('users as u', 'u.id', '=', 'e.user_id')
+                ->where('e.source_id', $vacation->id)->where('e.revision', $vacation->rev)->orderBy('e.day')->orderBy('e.id')
+                ->paginate(25, ['e.day', 'e.code', 'e.meaning', 'e.sheet', 'e.cells', 'u.name as employee'], 'vacationPage');
+        }
 
         return view('livewire.admin.dropbox-settings', [
             'ready' => $ready, 'connection' => $connection, 'health' => $connection ? app(SyncHealth::class)->read() : null,
-            'sources' => $sources,
+            'sources' => $sources, 'vacationEntries' => $vacationEntries,
+            'vacationEnabled' => $connection && VacationPlannerImport::enabled($connection),
             'sourceReports' => $this->panel === 'sources' ? $sources->mapWithKeys(fn (DropboxSource $source): array => [$source->id => $this->sourceReport($source)])->all() : [],
             'conflicts' => $ready ? DropboxConflict::where('connection_id', $this->connectionId)->whereIn('state', ['open', 'rechecking'])->latest()->paginate(10, ['*'], 'conflictsPage') : null,
             'selectedConflict' => $selectedConflict,

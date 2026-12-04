@@ -12,6 +12,9 @@ class RevisionUploader
     public function upload(DropboxConnection $connection, string $path, string $bytes, ?string $revision, array $manifest = []): array
     {
         $this->guard->current($connection, write: true);
+        if (VacationPlannerImport::matches(basename($path))) {
+            throw new DropboxApiException('vacation_read_only');
+        }
         $hash = DropboxClient::contentHash($bytes);
         $ledgerPath = mb_strtolower($path);
         $pending = DB::table('dropbox_uploads')->where('connection_id', $connection->id)->where('generation', $connection->generation)

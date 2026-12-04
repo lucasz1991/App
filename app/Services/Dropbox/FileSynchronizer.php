@@ -41,8 +41,14 @@ class FileSynchronizer
         $preview = $preview || $fresh->mode === DropboxMode::Preview;
         $cache = app(WorkbookRevisionCache::class);
         $replacementPreview = $preview && $source->isDirty('file_id');
+        if ($source->profile === 'vacation' && ! VacationPlannerImport::enabled($fresh)) {
+            return app(VacationPlannerImport::class)->sync($fresh, $source, (string) $source->rev, [], $preview, $replacementPreview);
+        }
         $download = $cache->read($this->client, $fresh, $source, $prepared, replacementPreview: $replacementPreview);
         $rev = $download['metadata']['rev'];
+        if ($source->profile === 'vacation') {
+            return app(VacationPlannerImport::class)->sync($fresh, $source, $rev, $download['parsed'], $preview, $replacementPreview);
+        }
         if (! $preview && $fresh->mode !== DropboxMode::Preview) {
             app(UploadRecovery::class)->recover($connection, $source, $download['metadata']);
         }
@@ -215,6 +221,9 @@ class FileSynchronizer
                 $unbound[] = $entry;
             }
         }
+        $identityReview = app(PlanningRowIdentityReview::class);
+        $summary['conflicts'] += $identityReview->screen($connection, $source, $bound, $unbound);
+        $awaitingRecord = $unbound ? $identityReview->awaitingRecord($source) : [];
         if (! $preview) {
             DB::transaction(function () use ($connection, $bound) {
                 $this->guard->current($connection, lock: true);
@@ -252,7 +261,7 @@ class FileSynchronizer
 
                     continue;
                 }
-                $b = OperationsTransaction::run(function () use ($connection, $source, $entry, $rev) {
+                $b = OperationsTransaction::run(function () use ($connection, $source, $entry, $rev, $awaitingRecord) {
                     $this->guard->current($connection, lock: true);
                     $occupied = DropboxAppearance::where('source_id', $source->id)->where('sheet', $entry['sheet'])->where('slot', $entry['slot'])->exists();
                     if ($occupied) {
@@ -264,6 +273,10 @@ class FileSynchronizer
                         $createEntry['values']['employee'] = $evidence['label'];
                     }
                     $related = $this->related($connection, $source, $createEntry);
+                    if (! $related && isset($awaitingRecord[$entry['sheet'].'!'.$entry['fingerprint']])) {
+                        // The reviewed master may be accepted later in this chunk. Never create its copy first.
+                        return null;
+                    }
                     $baseline = $entry['values'];
                     if ($related) {
                         $values = $this->domain->current($related);
@@ -280,6 +293,11 @@ class FileSynchronizer
 
                     return ['entry' => $entry, 'appearance' => $appearance];
                 }, 3);
+                if ($b === null) {
+                    $summary['conflicts']++;
+
+                    continue;
+                }
                 $bound[] = $b;
                 $summary['imported']++;
                 app(RowMapping::class)->resolved($source, $entry);
@@ -329,6 +347,9 @@ class FileSynchronizer
                     $local = $this->domain->current($record);
                     $versions = $rows->map(fn ($b) => ['baseline' => $b['appearance']->baseline, 'excel' => $b['entry']['values'], 'origin' => $b['entry']['sheet'].'!'.$b['entry']['slot']])->all();
                     $merge = app(ThreeWayMerge::class)->merge($local, $versions);
+                    if ($record->model_type === 'Shift' && $rows->count() > 1) {
+                        $merge['conflicts'] += $this->reassignedCopyConflicts($rows, $versions, $local);
+                    }
                     $snapshot = ['generation' => $connection->generation, 'rev' => $rev, 'app' => $local, 'appearances' => $versions, 'fields' => $merge['conflicts']];
                     $decisionConflict = null;
                     if ($merge['conflicts']) {
@@ -347,6 +368,7 @@ class FileSynchronizer
                         }
                     }
                     $incoming = $merge['values'];
+                    app(PlanningCancellationGuard::class)->validate($record, $local, $incoming, $versions);
                     if (! $preview && $record->domain === 'planning' && trim($incoming['employee'] ?? '') === ''
                         && (trim($local['employee'] ?? '') !== '' || $rows->contains(fn ($b) => trim($b['appearance']->baseline['employee'] ?? '') !== ''))) {
                         // Preserve an accepted Excel or app removal across later unchanged scans.
@@ -531,6 +553,42 @@ class FileSynchronizer
         DB::table('dropbox_runs')->insert(['connection_id' => $connection->id, 'kind' => $preview ? 'preview' : 'file', 'status' => $summary['conflicts'] ? 'attention' : 'ok', 'summary' => json_encode(['source_id' => $source->id, ...$summary]), 'created_at' => now(), 'updated_at' => now()]);
 
         return $summary;
+    }
+
+    /** A changed field on the old crew's copy cannot also describe the replacement crew's shift without review. */
+    private function reassignedCopyConflicts(Collection $rows, array $versions, array $local): array
+    {
+        $conflicts = [];
+        $masters = $rows->filter(fn ($row) => $row['entry']['locator']['master'] ?? false);
+        foreach ($masters as $index => $master) {
+            $main = $versions[$index];
+            $previous = WorkbookReader::normalize($main['baseline']['employee'] ?? '');
+            if ($previous === '' || $previous === WorkbookReader::normalize($main['excel']['employee'] ?? '')) {
+                continue;
+            }
+            foreach ($rows->except($masters->keys()->all()) as $copyIndex => $row) {
+                $copy = $versions[$copyIndex];
+                if ($previous !== WorkbookReader::normalize($copy['baseline']['employee'] ?? '')
+                    || $previous !== WorkbookReader::normalize($copy['excel']['employee'] ?? '')) {
+                    continue;
+                }
+                foreach (['date', 'starts', 'ends', 'actual_end', 'location', 'train_reference', 'role', 'customer', 'notes'] as $field) {
+                    if (! array_key_exists($field, $main['excel']) || ! array_key_exists($field, $copy['excel'])
+                        || ! array_key_exists($field, $copy['baseline']) || $copy['excel'][$field] === $copy['baseline'][$field]
+                        || $copy['excel'][$field] === $main['excel'][$field]) {
+                        continue;
+                    }
+                    foreach (['employee', $field] as $disputed) {
+                        foreach ([$main, $copy] as $side) {
+                            $conflicts[$disputed][$side['origin']] = ['baseline' => $side['baseline'][$disputed] ?? null,
+                                'excel' => $side['excel'][$disputed], 'app' => $local[$disputed] ?? null, 'origin' => $side['origin']];
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_map('array_values', $conflicts);
     }
 
     private function exactKey(string $sheet, array $locator, string $fingerprint): string

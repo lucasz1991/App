@@ -1316,6 +1316,60 @@ class DropboxSyncTest extends TestCase
         $this->assertTrue(DropboxWorkItem::where('kind', 'file')->exists());
     }
 
+    public function test_crew_replacement_with_a_concurrent_location_change_on_the_old_copy_requires_a_field_decision(): void
+    {
+        $this->mappedStaff('Alte Person');
+        $this->mappedStaff('Neue Person');
+        $source = $this->source($this->workbook(employee: 'Alte Person', personal: true));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $record = DropboxRecord::where('model_type', 'Shift')->sole();
+        $package = new WorkbookPackage($this->client->downloadSource($this->connection, $source->fresh())['bytes']);
+        $package->patch(['WTU Abrechnung + Übersicht' => ['E2' => ['value' => 'Neue Person']],
+            'Alte Person' => ['B2' => ['value' => 'Anderer Bahnhof']]]);
+        $this->client->put($source->path, $package->bytes());
+        $uploads = $this->client->uploads;
+
+        foreach ([true, false, false] as $preview) {
+            $sync->sync($this->connection, $source->fresh(), $preview);
+            $conflict = DropboxConflict::where('record_id', $record->id)->where('state', 'open')->where('reason', 'field_conflict')->sole();
+            $this->assertSame(['employee', 'location'], array_keys($conflict->snapshot['fields']));
+            $this->assertEqualsCanonicalizing(['Testbahnhof', 'Anderer Bahnhof'], array_column($conflict->snapshot['fields']['location'], 'excel'));
+            $this->assertSame('Alte Person', $record->fresh()->metadata['employee_label']);
+            $this->assertSame('Testbahnhof', Shift::findOrFail($record->model_id)->location_name);
+            $this->assertSame(0, DropboxRecord::where('model_type', 'ReportedAssignmentHistory')->count());
+            $this->assertSame($uploads, $this->client->uploads);
+        }
+
+        $conflict->update(['decision' => ['employee' => 'Neue Person', 'location' => 'Testbahnhof'], 'resolved_by' => 1]);
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertSame('resolved', $conflict->fresh()->state);
+        $this->assertSame('Neue Person', $record->fresh()->metadata['employee_label']);
+        $this->assertSame('Testbahnhof', Shift::findOrFail($record->model_id)->location_name);
+    }
+
+    public function test_single_personal_edit_updates_the_unchanged_master_and_an_app_edit_still_reaches_both_copies(): void
+    {
+        $this->mappedStaff('Test Person');
+        $source = $this->source($this->workbook(employee: 'Test Person', personal: true));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $package = new WorkbookPackage($this->client->downloadSource($this->connection, $source->fresh())['bytes']);
+        $package->patch(['Test Person' => ['G2' => ['value' => 'Geänderte Abstellung']]]);
+        $this->client->put($source->path, $package->bytes());
+        $sync->sync($this->connection, $source->fresh());
+        $shift = Shift::sole();
+        $this->assertSame('Geänderte Abstellung', $shift->notes);
+        foreach (['Geänderte Abstellung', 'Anweisung aus der App'] as $notes) {
+            $shift->update(['notes' => $notes]);
+            $sync->sync($this->connection, $source->fresh());
+            $bytes = $this->client->downloadSource($this->connection, $source->fresh())['bytes'];
+            $rows = app(WorkbookReader::class)->read($bytes, 'weekly')['rows'];
+            $this->assertSame([$notes, $notes], array_column(array_column($rows, 'values'), 'notes'));
+            $this->assertSame(0, DropboxConflict::where('state', 'open')->where('reason', 'field_conflict')->count());
+        }
+    }
+
     public function test_excel_employee_change_retires_old_copy_and_creates_the_correct_new_personal_sheet(): void
     {
         foreach (['Alte Person', 'Neue Person'] as $name) {

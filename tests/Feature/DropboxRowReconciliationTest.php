@@ -11,8 +11,11 @@ use App\Models\DropboxRecord;
 use App\Models\DropboxSource;
 use App\Models\OperationsRuleProfile;
 use App\Models\Shift;
+use App\Models\ShiftAssignment;
 use App\Models\User;
+use App\Models\WorkTimeEntry;
 use App\Services\Dropbox\ConflictStore;
+use App\Services\Dropbox\DomainAdapter;
 use App\Services\Dropbox\DropboxClient;
 use App\Services\Dropbox\FileSynchronizer;
 use App\Services\Dropbox\RowMapping;
@@ -71,6 +74,116 @@ class DropboxRowReconciliationTest extends TestCase
         $this->assertSame('Excel geändert', $original->fresh()->notes);
         $this->assertSame(0, DropboxConflict::where('state', 'open')->count());
         $this->assertSame($original->id, DropboxRecord::findOrFail(DropboxAppearance::where('source_id', $source->id)->where('slot', '3')->firstOrFail()->record_id)->model_id);
+    }
+
+    public function test_cancellation_with_changed_train_crew_or_reported_work_requires_review_and_preserves_accepted_records(): void
+    {
+        $dates = ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17', '2026-09-18', '2026-09-19'];
+        $before = array_map(fn ($date) => ['date' => $date], $dates);
+        $before[2]['employee'] = '';
+        $before[4]['time'] = '08:00–10:00/–10:30';
+        $source = $this->source($this->workbook($before));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $records = DropboxRecord::where('domain', 'planning')->orderBy('id')->get();
+        $this->assertCount(6, $records);
+        $original = $records->map(fn ($r) => app(DomainAdapter::class)->current($r));
+
+        $after = array_map(fn ($row) => $row + ['cancellation' => 'Storno'], $before);
+        $after[0]['reference'] = 'Anderer Zug';
+        $after[1]['employee'] = '';
+        $after[2]['employee'] = 'Dienstleister';
+        $after[3]['time'] = '08:00–10:00/–10:45';
+        $after[4]['time'] = '08:00–10:00';
+        $this->replace($after);
+        foreach ([true, false, false] as $preview) {
+            $sync->sync($this->connection, $source->fresh(), $preview);
+            foreach ($records->take(5) as $index => $record) {
+                $this->assertSame($original[$index], app(DomainAdapter::class)->current($record->fresh()));
+                $conflict = DropboxConflict::where('record_id', $record->id)->where('reason', 'business_rule')->where('state', 'open')->sole();
+                $this->assertStringContainsString($index < 3 ? 'Zuordnung' : 'Leistungsnachweis', implode(' ', $conflict->snapshot['messages']['sync']));
+            }
+        }
+        $this->assertSame('cancelled', Shift::findOrFail($records->last()->model_id)->status->value);
+        $this->assertSame(6, Shift::count());
+
+        $after[0]['reference'] = 'ZUG-1';
+        $this->replace($after);
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertSame('cancelled', Shift::findOrFail($records[0]->model_id)->status->value);
+        $this->assertFalse(DropboxConflict::where('record_id', $records[0]->id)->where('reason', 'business_rule')->where('state', 'open')->exists());
+    }
+
+    public function test_cancellation_cannot_retire_a_shift_with_an_approved_native_work_time_entry(): void
+    {
+        $source = $this->source($this->workbook([[]]));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $shift = Shift::sole();
+        $person = User::factory()->create(['role' => 'staff', 'status' => true]);
+        $assignment = ShiftAssignment::create(['shift_id' => $shift->id, 'user_id' => $person->id, 'status' => 'requested', 'assigned_by' => 1]);
+        $time = WorkTimeEntry::create(['shift_assignment_id' => $assignment->id, 'user_id' => $person->id, 'status' => 'approved', 'timezone' => 'Europe/Berlin',
+            'starts_at' => '2026-09-15 08:00:00', 'ends_at' => '2026-09-15 10:00:00', 'plan_snapshot' => []]);
+        $this->replace([['cancellation' => 'Storno']]);
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertSame($shift->status, $shift->fresh()->status);
+        $this->assertSame('requested', $assignment->fresh()->status->value);
+        $this->assertSame('approved', $time->fresh()->status);
+        $conflict = DropboxConflict::where('reason', 'business_rule')->where('state', 'open')->sole();
+        $this->assertStringContainsString('Leistungsnachweis', implode(' ', $conflict->snapshot['messages']['sync']));
+    }
+
+    public function test_first_crew_with_two_contradictory_identifiers_holds_the_shift_and_its_new_personal_copy_until_review(): void
+    {
+        $source = $this->source($this->workbook([['employee' => '']]));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $record = DropboxRecord::where('domain', 'planning')->sole();
+        $old = app(DomainAdapter::class)->current($record);
+        $this->client->put(self::PATH, $this->workbook([['reference' => 'ANDERER-ZUG', 'role' => 'Andere Rolle']], withCopy: true));
+
+        foreach ([true, false, false] as $preview) {
+            $sync->sync($this->connection, $source->fresh(), $preview);
+            $this->assertSame($old, app(DomainAdapter::class)->current($record->fresh()));
+            $this->assertSame(1, Shift::count());
+            $this->assertSame(2, DropboxConflict::where('reason', 'ambiguous_row')->where('state', 'open')->count());
+        }
+
+        $review = DropboxConflict::where('reason', 'ambiguous_row')->where('snapshot->sheet', 'Disposition Übersicht')->sole();
+        $review->update(['decision' => ['record_id' => $record->id], 'resolved_by' => 1]);
+        $sync->sync($this->connection, $source->fresh());
+        $sync->sync($this->connection, $source->fresh());
+        $accepted = app(DomainAdapter::class)->current($record->fresh());
+        $this->assertSame('Dienstleister', $accepted['employee']);
+        $this->assertSame('ANDERER-ZUG', $accepted['train_reference']);
+        $this->assertSame(1, Shift::count());
+        $this->assertSame(2, DropboxAppearance::where('record_id', $record->id)->count());
+        $this->assertFalse(DropboxConflict::where('reason', 'ambiguous_row')->where('state', 'open')->exists());
+    }
+
+    public function test_first_crew_still_accepts_one_correction_one_interval_or_the_same_explicit_service_reference(): void
+    {
+        $before = [
+            ['date' => '2026-09-14', 'employee' => ''],
+            ['date' => '2026-09-15', 'employee' => ''],
+            ['date' => '2026-09-16', 'employee' => '', 'service' => 'PS-145'],
+        ];
+        $source = $this->source($this->workbook($before));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $records = DropboxRecord::where('domain', 'planning')->orderBy('id')->get();
+        $this->assertCount(3, $records);
+        $this->replace([
+            ['date' => '2026-09-14', 'reference' => 'KORREKTUR'],
+            ['date' => '2026-09-15', 'time' => '09:00–11:00'],
+            ['date' => '2026-09-16', 'role' => 'Andere Rolle', 'reference' => 'NEU', 'service' => 'PS-145'],
+        ]);
+        $sync->sync($this->connection, $source->fresh());
+        foreach ($records as $record) {
+            $this->assertSame('Dienstleister', app(DomainAdapter::class)->current($record->fresh())['employee']);
+        }
+        $this->assertSame(3, Shift::count());
+        $this->assertFalse(DropboxConflict::where('state', 'open')->exists());
     }
 
     public function test_new_date_cannot_retarget_a_shift_while_the_old_row_is_edited_and_moved(): void
@@ -396,7 +509,7 @@ class DropboxRowReconciliationTest extends TestCase
         $this->client->put(self::PATH, $this->workbook($rows));
     }
 
-    private function workbook(array $rows): string
+    private function workbook(array $rows, bool $withCopy = false): string
     {
         $book = new Spreadsheet;
         $sheet = $book->getActiveSheet()->setTitle('Disposition Übersicht');
@@ -404,11 +517,17 @@ class DropboxRowReconciliationTest extends TestCase
             $sheet->setCellValue($column.'1', $label);
         }
         foreach ($rows as $index => $row) {
-            $values = ['B' => $row['location'] ?? 'Testbahnhof', 'C' => $row['date'] ?? '2026-09-15', 'D' => '08:00–10:00', 'E' => 'Dienstleister',
-                'F' => $row['reference'] ?? 'ZUG-1', 'G' => $row['note'] ?? 'Anfahrt', 'H' => $row['role'] ?? 'WGM', 'I' => $row['customer'] ?? 'Testkunde'];
+            $values = ['B' => $row['location'] ?? 'Testbahnhof', 'C' => $row['date'] ?? '2026-09-15', 'D' => $row['time'] ?? '08:00–10:00', 'E' => $row['employee'] ?? 'Dienstleister',
+                'F' => $row['reference'] ?? 'ZUG-1', 'G' => $row['note'] ?? 'Anfahrt', 'H' => $row['role'] ?? 'WGM', 'I' => $row['customer'] ?? 'Testkunde', 'K' => $row['cancellation'] ?? ''];
             foreach ($values as $column => $value) {
                 $sheet->setCellValue($column.($index + 2), $value);
             }
+            if (isset($row['service'])) {
+                $sheet->setCellValue('O1', 'Leistungs-ID')->setCellValue('O'.($index + 2), $row['service']);
+            }
+        }
+        if ($withCopy) {
+            $book->addSheet((clone $sheet)->setTitle('Personalblatt'));
         }
 
         return $this->bytes($book);

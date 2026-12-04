@@ -173,4 +173,12 @@ Die Implementierung und simulierten API-Tests allein sind kein Betriebsnachweis.
 - HTTPS-Challenge, signierter Webhook-Eingang, alle drei Worker und minütlicher Scheduler am tatsächlichen Zielserver.
 - Archivierung mit anschließender Trennung und erhaltenem App-Datenbestand.
 
+## Jahreskalender
+
+Im überwachten Ordner erkennt RailTime bei aktivierter automatischer Erkennung auch `Urlaubsplaner_YYYY.xlsx`. Für die Übernahme muss der Datenbereich **Mitarbeiterzuordnungen und Kalenderbelege** aktiv sein. Die Migration `2026_12_04_010000_create_dropbox_vacation_entries` richtet die Belegtabelle ein und stößt über den nächsten Kontrollscan die erneute Auflistung bereits vorhandener Quellen an.
+
+Quelle, zwölf Monatsblätter, tatsächliche Kalenderdaten und Legende müssen zusammenpassen. Der Import speichert ausdrücklich markierte Tage mit Originalzellen und gemeldeter Bedeutung. Mehrdeutige Tagesmarkierungen und unbekannte Werte erscheinen als Prüfhinweise. Ein abweichendes Kalenderjahr sperrt die Veröffentlichung der gesamten Revision. Eindeutige vollständige Namen oder Mitarbeiteraliase erlauben die Zuordnung zu einem Konto. Personaländerungen aus Wochenlisten stoßen eine erneute Zuordnung an. Der reguläre Kontrollscan erkennt auch nachträgliche Umbenennungen und Namensgleichheiten. Für unveränderte Arbeitsmappen nutzt RailTime den verschlüsselten Revisionscache.
+
+Aktive Superadmins mit dem Recht zur Einstellungsverwaltung können die Belege je Quelle in den Dropbox-Einstellungen öffnen. Abwesenheitsgenehmigungen, Zeitkonten, Verfügbarkeitswünsche und Freigaben werden in ihren jeweiligen Fachverfahren geführt. Der Jahreskalender ist eine reine Eingangsquelle.
+
 Primäre technische Grundlagen: [Dropbox Webhooks](https://docs.dropboxapi.com/dropbox-api/docs/webhooks), [Dropbox OAuth](https://docs.dropboxapi.com/dropbox-api/docs/oauth), [Dropbox Schreibvertrag](https://github.com/dropbox/dropbox-api-spec/blob/main/files.stone), [Laravel Queues](https://laravel.com/docs/12.x/queues).

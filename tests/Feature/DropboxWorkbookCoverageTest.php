@@ -8,9 +8,12 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Dropbox\EmployeeIdentityResolver;
 use App\Services\Dropbox\NativeAvailabilityWorkbook;
+use App\Services\Dropbox\VacationPlannerReader;
 use App\Services\Dropbox\WorkbookPackage;
 use App\Services\Dropbox\WorkbookReader;
 use Illuminate\Support\Facades\Queue;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -218,6 +221,84 @@ class DropboxWorkbookCoverageTest extends TestCase
         foreach (['B' => 'Bahnhof', 'C' => '2026-10-05', 'D' => '08:00-10:00', 'H' => 'WGM', 'I' => 'Kunde'] as $column => $value) {
             $sheet->setCellValue($column.$row, $value);
         }
+    }
+
+    public function test_vacation_planner_uses_legend_person_cell_and_leap_year_axis(): void
+    {
+        $book = $this->vacationPlanner(2028);
+        $january = $book->getSheetByName('Januar');
+        $january->mergeCells('B6:B7')->setCellValue('B6', 'Test Person');
+        $january->setCellValue('G6', 'U')->setCellValue('G7', 'K')->setCellValue('H7', 'U');
+        $january->setCellValue('I6', 'Privater Freitext')->setCellValue('J7', 'S')->setCellValue('K8', 'U');
+        $january->setCellValue('L6', '="U"')->setCellValue('L7', 'U');
+        $book->getSheetByName('Februar')->setCellValue('B6', 'Test Person')->setCellValue('AI6', 'U');
+        $reader = new VacationPlannerReader;
+        $parsed = $reader->read($this->bytes($book), 'Urlaubsplaner_2028.xlsx');
+        $this->assertTrue($parsed['coverage']['publishable']);
+        $this->assertSame(366, $parsed['coverage']['calendar_days']);
+        $this->assertSame(['2028-01-02', '2028-01-04', '2028-02-29'], array_column($parsed['rows'], 'date'));
+        $this->assertSame(['vacation', 'region_south', 'vacation'], array_column($parsed['rows'], 'kind'));
+        $this->assertSame(['H7', 'J7', 'AI6'], array_column($parsed['rows'], 'cell'));
+        $this->assertSame(['reported'], array_values(array_unique(array_column($parsed['rows'], 'source_status'))));
+        $this->assertSame(2, $parsed['coverage']['ambiguous']);
+        $this->assertSame(1, $parsed['coverage']['unidentified_subject']);
+        $this->assertSame(2, $parsed['coverage']['unclassified']);
+        $this->assertStringNotContainsString('Privater Freitext', json_encode($parsed, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_vacation_planner_year_mismatch_or_incomplete_axis_suppresses_publication(): void
+    {
+        $book = $this->vacationPlanner(2026);
+        $book->getSheetByName('Januar')->setCellValue('G4', 44562);
+        $book->getSheetByName('Februar')->setCellValue('AI5', '29.02');
+        $book->getSheetByName('März')->setCellValue('B6', 'Test Person')->setCellValue('G6', 'U');
+        $reader = new VacationPlannerReader;
+        $bytes = $this->bytes($book);
+        $parsed = $reader->read($bytes, 'Urlaubsplaner_2026.xlsx');
+        $this->assertFalse($parsed['coverage']['publishable']);
+        $this->assertSame([], $parsed['rows']);
+        $this->assertSame(['vacation_year_mismatch', 'vacation_calendar_header'], array_column($parsed['issues'], 'reason'));
+        $this->assertSame(['G4', 'AI5'], array_column($parsed['issues'], 'cell'));
+        $this->assertSame('vacation_filename_year', $reader->read($bytes, 'Aufträge KW 42.xlsx')['issues'][0]['reason']);
+    }
+
+    public function test_vacation_planner_rejects_repeated_people_and_unlabelled_codes(): void
+    {
+        $book = $this->vacationPlanner(2026);
+        $book->getSheetByName('Januar')->setCellValue('B6', 'Test Person')->setCellValue('B8', 'Test  Person')
+            ->setCellValue('G6', 'U')->setCellValue('H8', 'U')->setCellValue('I8', 'X');
+        $book->createSheet()->setTitle('Beispiel')->setCellValue('A1', 'X= Urlaub');
+        $reader = new VacationPlannerReader;
+        $parsed = $reader->read($this->bytes($book), 'Urlaubsplaner_2026.xlsx');
+        $this->assertTrue($parsed['coverage']['publishable']);
+        $this->assertSame([], $parsed['rows']);
+        $this->assertSame(1, $parsed['coverage']['unclassified']);
+        $this->assertContains('vacation_conflicting_marks', array_column($parsed['issues'], 'reason'));
+
+        $book = $this->vacationPlanner(2026);
+        $book->removeSheetByIndex($book->getIndex($book->getSheetByName('Legende')));
+        $book->removeSheetByIndex($book->getIndex($book->getSheetByName('März')));
+        $missing = $reader->read($this->bytes($book), 'Urlaubsplaner_2026.xlsx');
+        $this->assertFalse($missing['coverage']['publishable']);
+        $this->assertSame(['vacation_months_incomplete', 'vacation_legend_missing'], array_column($missing['issues'], 'reason'));
+        $this->assertSame(1, $missing['issues'][0]['count']);
+    }
+
+    private function vacationPlanner(int $year): Spreadsheet
+    {
+        $book = new Spreadsheet;
+        foreach (explode(' ', 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember') as $index => $month) {
+            $sheet = ($index === 0 ? $book->getActiveSheet() : $book->createSheet())->setTitle($month);
+            $sheet->setCellValue('B3', 'Mitarbeiter:in')->setCellValue('D3', 'Urlaub '.$year);
+            $first = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $index + 1));
+            for ($day = 1; $day <= (int) $first->format('t'); $day++) {
+                $cell = Coordinate::stringFromColumnIndex(6 + $day).'5';
+                $sheet->setCellValueExplicit($cell, sprintf('%02d.%02d', $day, $index + 1), DataType::TYPE_STRING);
+            }
+        }
+        $book->createSheet()->setTitle('Legende')->fromArray([['Kürzel', 'Bedeutung'], ['U', 'Urlaub'], ['K', 'Krank'], ['S', 'Süden']], null, 'B1');
+
+        return $book;
     }
 
     private function bytes(Spreadsheet $book): string

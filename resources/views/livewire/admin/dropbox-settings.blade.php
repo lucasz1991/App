@@ -72,7 +72,7 @@
                     @foreach(['auto_discover' => 'Neue passende Wochen automatisch verwenden', 'watch_history' => 'Ältere Wochen weiterhin beobachten', 'create_workbooks' => 'Fehlende Wochenmappen aus Vorlage erstellen', 'create_sheets' => 'Fehlende Mitarbeiterblätter erstellen', 'append_rows' => 'Neue fachliche Zeilen ergänzen'] as $key => $label)<x-ui.forms.checkbox wire:model="form.{{ $key }}" :label="$label" />@endforeach
                 </div>
                 <div class="space-y-3"><p class="text-sm font-semibold">Weitere zugeordnete Quelldateien</p>@foreach($form['additional_sources'] ?? [] as $index => $configured)<div class="grid gap-2 sm:grid-cols-[1fr_180px_auto]" wire:key="extra-source-{{ $index }}"><x-ui.forms.input wire:model="form.additional_sources.{{ $index }}.path" aria-label="Vollständiger Dropbox-Dateipfad" placeholder="/Disposition/Datei.xlsx" /><x-ui.forms.select wire:model="form.additional_sources.{{ $index }}.profile" aria-label="Dateiprofil"><option value="weekly">Disposition</option><option value="matrix">Kompetenzmatrix</option></x-ui.forms.select><x-ui.buttons.button-basic type="button" mode="secondary" wire:click="removeSource({{ $index }})">Entfernen</x-ui.buttons.button-basic></div>@endforeach<x-ui.buttons.button-basic type="button" mode="secondary" wire:click="addSource">Datei hinzufügen</x-ui.buttons.button-basic></div>
-                <fieldset><legend class="mb-2 text-sm font-semibold">Datenbereiche</legend><div class="grid gap-1 sm:grid-cols-2">@foreach(['planning' => 'Aufträge und Schichten', 'assignments' => 'Mitarbeiterzuordnungen', 'contacts' => 'Abbildbare Stammdaten', 'competencies' => 'Kompetenzen und gemeldete Nachweise'] as $key => $label)<x-ui.forms.checkbox wire:model="form.domains" :value="$key" :label="$label" />@endforeach</div></fieldset>
+                <fieldset><legend class="mb-2 text-sm font-semibold">Datenbereiche</legend><div class="grid gap-1 sm:grid-cols-2">@foreach(['planning' => 'Aufträge und Schichten', 'assignments' => 'Mitarbeiterzuordnungen und Kalenderbelege', 'contacts' => 'Abbildbare Stammdaten', 'competencies' => 'Kompetenzen und gemeldete Nachweise'] as $key => $label)<x-ui.forms.checkbox wire:model="form.domains" :value="$key" :label="$label" />@endforeach</div></fieldset>
                 <fieldset class="space-y-2">
                     <legend class="mb-2 text-sm font-semibold">Automatik für importierte Excel-Daten</legend>
                     <div>
@@ -109,10 +109,12 @@
                     @php($report = $sourceReports[$source->id] ?? null)
                     <article wire:key="dropbox-source-result-{{ $source->id }}" class="space-y-3 border-t border-rt-border/60 py-4 dark:border-rt-dark-border/60" aria-labelledby="dropbox-source-name-{{ $source->id }}" data-dropbox-source-result="{{ $source->id }}">
                         <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0"><h5 id="dropbox-source-name-{{ $source->id }}" class="break-all text-sm font-semibold">{{ $source->name }}</h5><p class="break-all text-xs text-rt-muted dark:text-rt-dark-muted">{{ $source->path }}</p><p class="mt-1 text-xs">Einsatzwochen: {{ implode(', ', $source->weeks ?? []) ?: 'Noch zu prüfen' }}</p></div>
+                            <div class="min-w-0"><h5 id="dropbox-source-name-{{ $source->id }}" class="break-all text-sm font-semibold">{{ $source->name }}</h5><p class="break-all text-xs text-rt-muted dark:text-rt-dark-muted">{{ $source->path }}</p><p class="mt-1 text-xs">@if($source->profile === 'vacation')Urlaubsplaner · nur lesender Import @else Einsatzwochen: {{ implode(', ', $source->weeks ?? []) ?: 'Noch zu prüfen' }} @endif</p></div>
                             <div class="text-xs"><p class="font-semibold">{{ match($source->state) { 'synchronized' => 'Synchronisiert', 'conflicts' => 'Konflikte prüfen', 'pending_export' => 'Rückübertragung offen', 'processing' => 'Abgleich läuft', 'preview' => 'Vorschau erstellt', 'missing' => 'Datei fehlt', 'excluded' => 'Nicht eingebunden', default => 'Neu erkannt' } }}</p><p class="mt-1 text-rt-muted dark:text-rt-dark-muted">Erstmals erkannt: {{ $source->first_seen_at?->timezone('Europe/Berlin')->format('d.m.Y H:i') ?? '—' }}</p></div>
                         </div>
-                        @if($report)
+                        @if($source->profile === 'vacation' && !$vacationEnabled)
+                            <p class="text-xs">Der Datenbereich Mitarbeiterzuordnungen und Kalenderbelege ist deaktiviert.</p>
+                        @elseif($report)
                             <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-rt-muted dark:text-rt-dark-muted">
                                 <p>Letzte Prüfung: {{ $report['generated_at'] ?? 'Zeitpunkt nicht verfügbar' }}</p>
                                 @if($report['has_counts'])<p class="tabular-nums">Verarbeitet: {{ $report['processed'] }} / {{ $report['total'] }} Excel-Einträge</p>@endif
@@ -130,12 +132,28 @@
                             @if($report['has_counts'])
                             <x-tables.html-table :label="'Übernahme aus '.$source->name" :dense="true">
                                 <x-slot:head><tr><th scope="col">Datenbereich</th><th scope="col" class="text-right">Excel-Einträge</th><th scope="col" class="text-right">In der App gespeichert</th></tr></x-slot:head>
-                                @foreach(['planning' => 'Schichten', 'contacts' => 'Kontakte', 'competencies' => 'Kompetenzangaben', 'qualification_reports' => 'Excel-Meldungen zu Position oder Qualifikation', 'availability_notes' => 'Verfügbarkeitsnotizen', 'availability_submissions' => 'Verfügbarkeitswünsche'] as $key => $label)
+                                @foreach(['planning' => 'Schichten', 'contacts' => 'Kontakte', 'competencies' => 'Kompetenzangaben', 'qualification_reports' => 'Excel-Meldungen zu Position oder Qualifikation', 'availability_notes' => 'Verfügbarkeitsnotizen', 'availability_submissions' => 'Verfügbarkeitswünsche', 'vacation_markers' => 'Gemeldete Kalendereinträge'] as $key => $label)
                                     @if($report['detected'][$key] > 0 || $report['stored'][$key] > 0)
                                         <tr data-dropbox-report-domain="{{ $key }}"><th scope="row" class="font-medium">{{ $label }}</th><td class="text-right tabular-nums">{{ $report['detected'][$key] }}</td><td class="text-right font-semibold tabular-nums">{{ $report['stored'][$key] }}</td></tr>
                                     @endif
                                 @endforeach
                             </x-tables.html-table>
+                            @if($source->profile === 'vacation')
+                                <p class="text-xs leading-5 tabular-nums">{{ $report['vacation_sheets'] }} Monatsblätter erkannt · {{ $report['vacation_days'] }} Kalendertage für das Quellenjahr bestätigt.</p>
+                                <p class="text-xs leading-5">{{ $report['vacation_matched'] }} Kalenderzellen sind einem Mitarbeiterkonto zugeordnet. Die Meldungen sind ausschließlich hier prüfbar. Abwesenheitsgenehmigungen und Zeitbuchungen haben eigene Verfahren.</p>
+                                @if($report['stored']['vacation_markers'] > 0 && ! $report['preview'] && ! $report['newer_revision'] && ! $report['error'] && ! in_array($source->state, ['missing', 'excluded'], true))
+                                    <x-ui.buttons.button-basic type="button" mode="secondary" wire:click="showVacationEntries({{ $source->id }})">{{ $vacationSourceId === $source->id ? 'Kalenderbelege schließen' : 'Kalenderbelege prüfen' }}</x-ui.buttons.button-basic>
+                                @endif
+                                @if($vacationSourceId === $source->id && $vacationEntries)
+                                    <x-tables.html-table label="Kalenderbelege" :dense="true">
+                                        <x-slot:head><tr><th>Datum</th><th>Mitarbeiterkonto</th><th>Kalendermeldung</th><th>Originalstelle</th></tr></x-slot:head>
+                                        @foreach($vacationEntries as $entry)
+                                            <tr><td>{{ $entry->day }}</td><td>{{ $entry->employee ?? 'Zuordnung offen' }}</td><td>{{ $entry->code }} · {{ $entry->meaning }}</td><td>{{ $entry->sheet }} · {{ implode(', ', json_decode($entry->cells, true)) }}</td></tr>
+                                        @endforeach
+                                    </x-tables.html-table>
+                                    {{ $vacationEntries->links() }}
+                                @endif
+                            @endif
                             @if($report['detected']['qualification_reports'] > 0)
                                 <p class="text-xs leading-5 tabular-nums" data-dropbox-report-qualifications>{{ $report['stored']['qualification_accounts'] }} verknüpfte Mitarbeiterkonten · {{ $report['stored']['qualification_reports_with_type'] }} Meldungen mit eindeutig erkanntem Nachweistyp. Freigaben folgen der Nachweisprüfung.</p>
                             @endif

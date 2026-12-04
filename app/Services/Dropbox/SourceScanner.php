@@ -73,11 +73,24 @@ class SourceScanner
         // Revisit unchanged files for parser upgrades and when their next
         // import-owned draft becomes historical; no upload event is required.
         if (! $preview) {
+            $identityFingerprint = null;
             foreach (DropboxSource::where('connection_id', $connection->id)->whereNotIn('state', ['missing', 'excluded'])->get() as $source) {
                 $dueAt = $source->last_report['next_history_due_at'] ?? null;
                 $historyDue = $connection->option('historical_auto_complete') === true
                     && is_string($dueAt) && $dueAt !== '' && CarbonImmutable::parse($dueAt)->lte(CarbonImmutable::now());
-                if (($source->last_report['parser_version'] ?? null) !== SourceSyncReport::VERSION || $historyDue) {
+                $version = $source->profile === 'vacation' ? VacationPlannerImport::VERSION : SourceSyncReport::VERSION;
+                $calendarChanged = false;
+                if ($source->profile === 'vacation') {
+                    $enabled = VacationPlannerImport::enabled($connection);
+                    $coverage = $source->last_report['vacation'] ?? [];
+                    $wasEnabled = ! ($coverage['domain_disabled'] ?? false);
+                    $calendarChanged = $enabled !== $wasEnabled;
+                    if ($enabled && ($coverage['publishable'] ?? false) && ($source->last_report['total'] ?? 0) > 0) {
+                        $identityFingerprint ??= app(VacationPlannerImport::class)->identityFingerprint($connection);
+                        $calendarChanged = ($source->last_report['identity_fingerprint'] ?? null) !== $identityFingerprint;
+                    }
+                }
+                if (($source->last_report['parser_version'] ?? null) !== $version || $historyDue || $calendarChanged) {
                     $this->ledger->enqueue($connection, 'file', 'file:'.$source->id, ['source_id' => $source->id], 0);
                 }
             }
@@ -101,8 +114,9 @@ class SourceScanner
         $isMatrix = $connection->option('matrix_path') && mb_strtolower($connection->option('matrix_path')) === mb_strtolower($path);
         $configured = collect($connection->option('additional_sources'))->first(fn ($s) => mb_strtolower($s['path']) === mb_strtolower($path));
         $isMatrix = $isMatrix || ($configured['profile'] ?? '') === 'matrix';
+        $vacation = VacationPlannerImport::matches($entry['name']);
         $match = app(WeekFileMatcher::class)->match($entry['name'], $connection->option('filename_rule'));
-        if (! $isMatrix && ! $match && ! $configured) {
+        if (! $isMatrix && ! $vacation && ! $match && ! $configured) {
             if ($source) {
                 $source->update(['state' => 'excluded']);
             }
@@ -112,8 +126,9 @@ class SourceScanner
         if (! $source && ! $connection->option('auto_discover') && ! $isMatrix && ! $configured) {
             return null;
         }
+        $profile = $vacation ? 'vacation' : ($isMatrix ? 'matrix' : 'weekly');
         if (! $source) {
-            $source = $this->replacement($connection, $path, $isMatrix ? 'matrix' : 'weekly', $entry, $preview);
+            $source = $this->replacement($connection, $path, $profile, $entry, $preview);
             if ($preview && $source) {
                 $this->ledger->enqueue($connection, 'file', 'preview:file:'.$source->id, ['source_id' => $source->id, 'preview' => true]);
 
@@ -125,7 +140,12 @@ class SourceScanner
             $source->state = 'new';
             $source->processed_rev = null;
         }
-        $source->fill(['path' => $path, 'name' => $entry['name'], 'profile' => $isMatrix ? 'matrix' : 'weekly', 'rev' => $entry['rev'], 'server_modified' => $entry['server_modified'] ?? null]);
+        $source->fill(['path' => $path, 'name' => $entry['name'], 'profile' => $profile, 'rev' => $entry['rev'], 'server_modified' => $entry['server_modified'] ?? null]);
+        if ($source->exists && ($source->isDirty('profile') || ($vacation && $source->isDirty('name')))) {
+            $source->processed_rev = null;
+            $source->progress = null;
+            $source->weeks = [];
+        }
         $source->save();
         DropboxConflict::where('source_id', $source->id)->where('reason', 'source_missing')->update(['state' => 'resolved']);
         if (! $preview && ! $connection->option('watch_history') && $source->weeks && max($source->weeks) < now($connection->option('timezone'))->format('o-\WW')) {

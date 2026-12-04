@@ -31,6 +31,30 @@ class DropboxSourceResultOverviewTest extends TestCase
         $this->connection = DropboxConnection::create(['mode' => DropboxMode::Bidirectional, 'settings' => config('dropbox.defaults')]);
     }
 
+    public function test_personal_calendar_evidence_requires_its_opened_current_source_and_enabled_domain(): void
+    {
+        (require database_path('migrations/2026_12_04_010000_create_dropbox_vacation_entries.php'))->up();
+        $this->connection->update(['settings' => ['folders' => ['/RailTime-Test'], 'domains' => ['assignments']]]);
+        $source = $this->source(['schema' => 1, 'rev' => 'r1', 'complete' => true, 'vacation' => ['publishable' => true],
+            'detected' => ['vacation_markers' => 1], 'stored' => ['vacation_markers' => 1, 'vacation_matched' => 0]]);
+        $source->update(['profile' => 'vacation', 'path' => '/RailTime-Test/Urlaubsplaner_2026.xlsx',
+            'name' => 'Urlaubsplaner_2026.xlsx', 'processed_rev' => 'r1']);
+        DB::table('dropbox_vacation_entries')->insert(['source_id' => $source->id, 'revision' => 'r1', 'sheet' => 'Januar',
+            'cell' => 'G9', 'cells' => '["G9"]', 'day' => '2026-01-01', 'code' => 'U', 'kind' => 'vacation', 'meaning' => 'Kalendertestbeleg']);
+
+        $view = Livewire::actingAs(User::find(1))->test(DropboxSettings::class)->set('panel', 'sources');
+        $view->assertDontSee('Kalendertestbeleg')->call('showVacationEntries', $source->id)
+            ->assertSee('Kalendertestbeleg')->assertSee('G9');
+        $source->update(['rev' => 'r2']);
+        $view->call('refreshStatus')->assertDontSee('Kalendertestbeleg');
+        $source->update(['rev' => 'r1', 'state' => 'missing']);
+        $view->call('refreshStatus')->assertDontSee('Kalendertestbeleg');
+        $source->update(['state' => 'synchronized']);
+        $this->connection->update(['settings' => ['folders' => ['/RailTime-Test'], 'domains' => ['planning']]]);
+        $view->call('refreshStatus')->assertDontSee('Kalendertestbeleg')->assertSee('Kalenderbelege ist deaktiviert')
+            ->call('showVacationEntries', $source->id)->assertForbidden();
+    }
+
     public function test_report_distinguishes_saved_records_from_processed_excel_entries_and_shows_missing_data(): void
     {
         $source = $this->source([

@@ -17,14 +17,20 @@ use App\Models\QualificationType;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\Dropbox\CompetencyRestrictions;
+use App\Services\Dropbox\DropboxApiException;
 use App\Services\Dropbox\DropboxClient;
 use App\Services\Dropbox\FileSynchronizer;
 use App\Services\Dropbox\ReportedQualificationEvidence;
+use App\Services\Dropbox\RevisionUploader;
 use App\Services\Dropbox\SourceScanner;
 use App\Services\Dropbox\SourceSyncReport;
+use App\Services\Dropbox\VacationPlannerReader;
+use App\Services\Dropbox\WorkbookReader;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Support\BuildsMinimalRailTimeSchema;
@@ -253,6 +259,145 @@ class DropboxQualificationEvidenceTest extends TestCase
     private function employee(bool $active = true): User
     {
         return User::factory()->create(['name' => 'Mara Muster', 'role' => 'staff', 'status' => $active]);
+    }
+
+    public function test_vacation_planner_is_automatically_read_with_scoped_evidence_and_never_exported(): void
+    {
+        (require database_path('migrations/2026_12_04_010000_create_dropbox_vacation_entries.php'))->up();
+        $this->connection->update(['mode' => DropboxMode::Bidirectional]);
+        $person = User::factory()->create(['name' => 'Mara Beispiel', 'role' => 'staff', 'status' => false]);
+        User::factory()->count(2)->create(['name' => 'Doppelter Name', 'role' => 'staff']);
+        $path = '/Disposition/Urlaubsplaner_2026.xlsx';
+        $source = $this->register($path, $this->vacationWorkbook());
+        $this->assertSame('vacation', $source->profile);
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source, true);
+        $this->assertDatabaseCount('dropbox_vacation_entries', 0);
+        $this->assertNull($source->fresh()->processed_rev);
+        $sync->sync($this->connection, $source->fresh());
+        $report = $source->fresh()->last_report;
+        $this->assertTrue($report['complete']);
+        $this->assertSame(2, $report['stored']['vacation_markers']);
+        $this->assertSame(1, $report['stored']['vacation_matched']);
+        $this->assertSame(1, $report['missing']['vacation_person_unresolved']);
+        $this->assertDatabaseHas('dropbox_vacation_entries', ['source_id' => $source->id, 'sheet' => 'Januar', 'cell' => 'G8', 'day' => '2026-01-01', 'user_id' => $person->id]);
+        $this->assertDatabaseHas('dropbox_vacation_entries', ['cell' => 'H9', 'user_id' => null]);
+        $this->assertSame(0, $sync->sync($this->connection, $source->fresh())['imported']);
+        $this->assertSame(1, $this->client->downloads);
+        $this->assertSame(0, $this->client->uploads);
+
+        $next = $this->register($path, $this->vacationWorkbook(2025));
+        $sync->sync($this->connection, $next);
+        $invalid = $next->fresh();
+        $this->assertSame('conflicts', $invalid->state);
+        $this->assertSame($invalid->rev, $invalid->processed_rev);
+        $this->assertFalse($invalid->last_report['vacation']['publishable']);
+        $this->assertSame(12, $invalid->last_report['missing']['vacation_year_mismatch']);
+        $this->assertSame(0, DB::table('dropbox_vacation_entries')->where('revision', $invalid->rev)->count());
+        $this->assertDatabaseCount('dropbox_vacation_entries', 2);
+
+        $empty = $this->register($path, $this->vacationWorkbook(withMarks: false));
+        $sync->sync($this->connection, $empty);
+        $this->assertSame('synchronized', $empty->fresh()->state);
+        $this->assertDatabaseCount('dropbox_vacation_entries', 0);
+        $this->assertSame(0, Shift::count());
+        $this->assertSame(0, EmployeeQualification::count());
+        $this->assertSame(0, $this->client->uploads);
+        $this->expectException(DropboxApiException::class);
+        app(RevisionUploader::class)->upload($this->connection, $path, 'unwritable', $empty->rev);
+    }
+
+    public function test_calendar_matches_people_provisioned_by_a_later_week_and_withdraws_ambiguous_matches_without_reparsing(): void
+    {
+        (require database_path('migrations/2026_12_04_010000_create_dropbox_vacation_entries.php'))->up();
+        $this->connection->update(['settings' => ['historical_import_contacts' => true]]);
+        $calendar = $this->register('/Disposition/Urlaubsplaner_2026.xlsx', $this->vacationWorkbook());
+        $item = DropboxWorkItem::where('resource', 'file:'.$calendar->id)->sole();
+        $this->travel(6)->seconds();
+        (new ProcessDropboxWork($item->id))->handle();
+        $this->assertSame(0, $calendar->fresh()->last_report['stored']['vacation_matched']);
+        $this->app->instance(VacationPlannerReader::class, new class
+        {
+            public function read(): never
+            {
+                throw new \RuntimeException('Calendar parsed more than once');
+            }
+        });
+
+        $week = new Spreadsheet;
+        $planning = $week->getActiveSheet()->setTitle('Disposition');
+        foreach (WorkbookReader::HEADERS as $column => $label) {
+            $planning->setCellValue($column.'4', $label);
+        }
+        foreach (['B' => 'Bahnhof', 'C' => '2025-01-03', 'D' => '08:00-10:00', 'E' => 'Mara Beispiel', 'H' => 'WGM', 'I' => 'Testkunde'] as $column => $value) {
+            $planning->setCellValue($column.'5', $value);
+        }
+        $week->createSheet()->setTitle('Kontaktliste Rail Time')
+            ->fromArray([['Name', 'E-Mail'], ['Mara Beispiel', 'mara@example.test']]);
+        $weekly = $this->register(self::WEEKLY, $this->workbookBytes($week));
+        app(FileSynchronizer::class)->sync($this->connection, $weekly);
+        $person = User::where('name', 'Mara Beispiel')->sole();
+        $this->assertFalse((bool) $person->status);
+        $this->assertGreaterThan($item->fresh()->completed, $item->fresh()->requested);
+        (new ProcessDropboxWork($item->id))->handle();
+        $this->assertDatabaseHas('dropbox_vacation_entries', ['cell' => 'G8', 'user_id' => $person->id]);
+        $this->assertSame(1, $calendar->fresh()->last_report['stored']['vacation_matched']);
+        $duplicate = User::factory()->create(['name' => 'Mara Beispiel', 'role' => 'staff']);
+        $scanner = app(SourceScanner::class);
+        $scanner->scan($this->connection);
+        (new ProcessDropboxWork($item->id))->handle();
+        $this->assertDatabaseHas('dropbox_vacation_entries', ['cell' => 'G8', 'user_id' => null]);
+        $this->assertSame(0, $calendar->fresh()->last_report['stored']['vacation_matched']);
+        $duplicate->update(['name' => 'Andere Person']);
+        $scanner->scan($this->connection);
+        (new ProcessDropboxWork($item->id))->handle();
+        $this->assertDatabaseHas('dropbox_vacation_entries', ['cell' => 'G8', 'user_id' => $person->id]);
+        $requested = $item->fresh()->requested;
+        $scanner->scan($this->connection);
+        $this->assertSame($requested, $item->fresh()->requested);
+        $this->assertSame(2, $this->client->downloads);
+        $this->assertSame(0, $this->client->uploads);
+    }
+
+    public function test_calendar_needs_the_assignments_domain_before_any_download_and_withdraws_disabled_evidence(): void
+    {
+        (require database_path('migrations/2026_12_04_010000_create_dropbox_vacation_entries.php'))->up();
+        $this->connection->update(['settings' => ['domains' => ['planning']]]);
+        $source = $this->register('/Disposition/Urlaubsplaner_2026.xlsx', $this->vacationWorkbook());
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $this->assertTrue($source->fresh()->last_report['vacation']['domain_disabled']);
+        $this->assertDatabaseCount('dropbox_vacation_entries', 0);
+        $this->assertSame(0, $this->client->downloads);
+        $this->connection->update(['settings' => ['domains' => ['assignments']]]);
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertDatabaseCount('dropbox_vacation_entries', 2);
+        $this->assertSame(1, $this->client->downloads);
+        $this->connection->update(['settings' => ['domains' => ['contacts', 'competencies']]]);
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertDatabaseCount('dropbox_vacation_entries', 0);
+        $this->assertSame(1, $this->client->downloads);
+    }
+
+    private function vacationWorkbook(int $year = 2026, bool $withMarks = true): string
+    {
+        $book = new Spreadsheet;
+        $book->getActiveSheet()->setTitle('Legende')->setCellValue('A1', 'U = Urlaub');
+        $titles = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+        foreach ($titles as $index => $title) {
+            $sheet = $book->createSheet()->setTitle($title);
+            $sheet->setCellValue('B3', 'Mitarbeiter')->setCellValue('D3', 'Urlaub '.$year);
+            $start = CarbonImmutable::create($year, $index + 1, 1);
+            for ($day = 1; $day <= $start->daysInMonth; $day++) {
+                $sheet->setCellValueExplicit([$day + 6, 5], $start->setDay($day)->format('d.m'), DataType::TYPE_STRING);
+            }
+            if ($index === 0 && $withMarks) {
+                $sheet->setCellValue('B8', 'Beispiel Mara')->setCellValue('G8', 'U');
+                $sheet->setCellValue('B9', 'Doppelter Name')->setCellValue('H9', 'U');
+            }
+        }
+
+        return $this->workbookBytes($book);
     }
 
     private function register(string $path, string $bytes): DropboxSource
