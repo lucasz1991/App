@@ -23,7 +23,10 @@ use App\Services\Dropbox\WorkbookPackage;
 use App\Services\Dropbox\WorkbookReader;
 use App\Services\Dropbox\WorkbookRevisionCache;
 use App\Services\Dropbox\WorkbookWriter;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -74,6 +77,45 @@ class DropboxRowReconciliationTest extends TestCase
         $this->assertSame('Excel geändert', $original->fresh()->notes);
         $this->assertSame(0, DropboxConflict::where('state', 'open')->count());
         $this->assertSame($original->id, DropboxRecord::findOrFail(DropboxAppearance::where('source_id', $source->id)->where('slot', '3')->firstOrFail()->record_id)->model_id);
+    }
+
+    public function test_completed_import_rechecks_only_the_unresolved_crew_and_protects_note_edits_and_existing_assignments(): void
+    {
+        Schema::table('shifts', fn (Blueprint $table) => $table->json('activity_requirements')->nullable());
+        $this->travelTo(now()->setDate(2026, 9, 30));
+        $this->connection->update(['settings' => [...$this->connection->settings, 'retain_unassigned_drafts' => true, 'historical_auto_complete' => true]]);
+        $rows = array_map(fn ($date) => ['date' => $date, 'employee' => 'Ungeklärtes Personal'], ['2026-09-14', '2026-09-15', '2026-09-16']);
+        $source = $this->source($this->workbook($rows));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $records = DropboxRecord::where('domain', 'planning')->orderBy('id')->get();
+        $this->assertCount(3, $records);
+        $this->assertSame(3, Shift::where('status', 'completed')->where('published_revision', 0)->count());
+        DB::table('shifts')->whereIn('id', $records->pluck('model_id'))->update(['activity_requirements' => '[]']);
+        $person = User::factory()->create(['role' => 'staff', 'status' => true]);
+        $kept = ShiftAssignment::create(['shift_id' => $records[2]->model_id, 'user_id' => $person->id, 'status' => 'confirmed', 'assigned_by' => 1]);
+        $previousShifts = Shift::orderBy('id')->get()->map(fn ($shift) => $shift->getRawOriginal())->all();
+        $previousAssignment = $kept->fresh()->getRawOriginal();
+        $old = app(ConflictStore::class)->put($this->connection, $source, $records[0], 'business_rule', ['messages' => ['workflow' => ['Nur der unveränderte veröffentlichte Dienst kann abgeschlossen werden.']]]);
+        $rows[1]['note'] = 'Neue Einsatznotiz';
+        $this->replace($rows);
+
+        foreach ([1, 2] as $pass) {
+            $sync->sync($this->connection, $source->fresh());
+            $this->assertSame('resolved', $old->fresh()->state);
+            foreach ($records as $record) {
+                $this->assertNotEmpty($record->fresh()->metadata['assignment_pending']);
+                $this->assertTrue(DropboxConflict::where('record_id', $record->id)->where('reason', 'assignment_pending')->where('state', 'open')->exists());
+            }
+            foreach ([$records[1], $records[2]] as $protected) {
+                $conflict = DropboxConflict::where('record_id', $protected->id)->where('reason', 'business_rule')->where('state', 'open')->sole();
+                $this->assertContains('Nur der unveränderte veröffentlichte Dienst kann abgeschlossen werden.', $conflict->snapshot['messages']['workflow']);
+            }
+            $this->assertSame($previousShifts, Shift::orderBy('id')->get()->map(fn ($shift) => $shift->getRawOriginal())->all());
+            $this->assertSame(1, ShiftAssignment::count());
+            $this->assertSame($previousAssignment, $kept->fresh()->getRawOriginal());
+            $this->assertSame(0, WorkTimeEntry::count());
+        }
     }
 
     public function test_cancellation_with_changed_train_crew_or_reported_work_requires_review_and_preserves_accepted_records(): void

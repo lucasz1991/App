@@ -277,6 +277,14 @@ class DomainAdapter
         $serviceOnly = false;
         if ($shift->exists) {
             $current = $this->current($record);
+            if ($assignmentPending && $identity->kind === 'unresolved' && $values === $current
+                && $shift->status === ShiftStatus::Completed && $shift->published_at === null && $end->isPast()
+                && $record->assignment_id === null && ! $shift->assignments()->exists()) {
+                // Recheck the unresolved person without submitting the unchanged historical service for completion again.
+                app(ConflictStore::class)->put($connection, null, $record, 'assignment_pending', ['messages' => $assignmentPending, 'values' => $values]);
+
+                return;
+            }
             $changed = array_filter($values, fn ($value, $key) => ($current[$key] ?? null) !== $value, ARRAY_FILTER_USE_BOTH);
             $serviceOnly = $changed && ! array_diff(array_keys($changed), PlanningServiceProjection::FIELDS);
             if ($changed && ! array_diff(array_keys($changed), ['actual_end'])) {
