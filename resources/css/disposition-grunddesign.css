@@ -1,0 +1,1638 @@
+/*
+ * Disposition – Grunddesign (optimierte Stilschicht)
+ * =====================================================================
+ * Uebernommen aus dem Entwurf .lmzdev/artifacts/prototypes/app-grunddesign/real
+ * (Stand 04.12.2026). Reine Stilschicht: aendert keine Struktur, keine
+ * Reihenfolge und keine Seitenpanels, sondern gleicht Hoehen, Rundungen,
+ * Abstaende, Tabellenkoepfe und Statusfarben der Dispositionsseiten an.
+ *
+ * Geltung: Jede Regel beginnt mit html:root (bzw. html.dark:root). Das ergibt
+ * dieselbe Spezifitaet wie im Entwurf (html[data-...]), damit die Regeln auch
+ * hier gegen die Modul-Stylesheets gewinnen, obwohl sie frueher in der
+ * Kaskade stehen. Getroffen werden nur .rt-disposition-page, .rt-disposition
+ * und .rt-ops-panel; Wagenliste, Mail/Outlook, Chat, Personal und
+ * Kundenportal bleiben unberuehrt.
+ */
+
+/* ===== basis ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · BASIS
+ * =====================================================================
+ * Nur Tokens und Umlenkungen von Modulvariablen. KEINE Regeln fuer einzelne
+ * Seitenelemente – die stehen in rahmen.css, vorgaenge.css, panel.css,
+ * schichten.css und planung.css.
+ *
+ * Geltung: Alles haengt an html:root. Die Tokens in
+ * Teil 1 stehen am html-Element (reine Variablen, ohne Wirkung, solange sie
+ * niemand benutzt). Die Umlenkungen in Teil 2 gelten nur in der Disposition:
+ *   .rt-disposition-page   Seitenrahmen der Dispositionsseiten (cases, shifts, planning, duty)
+ *   .rt-disposition        Modulwurzel (ohne .rt-disposition-mailbox = Mail)
+ *   .rt-ops-panel          rechtes Seitenpanel (liegt im Modal, ausserhalb der Seite)
+ * Wagenliste (--wl-*), Mail/Outlook, Chat, Kundenportal und Personal-Seiten
+ * (.rt-personnel-page, .rt-customer-portal-page) werden nicht getroffen.
+ *
+ * Hell/Dunkel: Die Umlenkungen zeigen auf --rt-color-* (tokens.css der App),
+ * die unter html.dark selbst wechseln. Deshalb braucht Teil 2 keine eigenen
+ * Dunkel-Regeln; nur die Statusfarben in Teil 1 haben ein Dunkel-Paar, weil
+ * die App dafuer bisher keine gemeinsame Variable kennt.
+ *
+ * ---------------------------------------------------------------------
+ * Tabelle: Modulvariable -> Token (alter Wert hell / dunkel -> neuer Wert hell / dunkel)
+ * ---------------------------------------------------------------------
+ * A) Betriebsbereich .rt-ops (operations-workspace.css, feste Hex-Werte)
+ *   --ops-ink        -> --rt-color-text           #182230 / #edf0f5              -> #182435 / #edf2f8
+ *   --ops-muted      -> --rt-color-muted          #637083 / #a6b1c1              -> #637188 / #aeb9c9
+ *   --ops-line       -> --rt-color-line           rgba(83,101,122,.16) / rgba(192,204,220,.16) -> rgba(148,163,184,.28) / rgba(71,85,105,.58)
+ *   --ops-platform   -> --rt-color-surface-muted  #f5f7f9 / #17202d              -> #f7f9fc / #182435
+ *   --ops-sheet      -> --rt-color-surface        #fff    / #1c2736              -> #fff    / #111a27
+ *   --ops-ok         -> --rt-color-success        #25603b / #ace2bf              -> #15803d / #4ade80
+ *   --ops-warn       -> --rt-color-warning        #855d19 / #edcd91              -> #b45309 / #fbbf24
+ *   (--ops-signal zeigt schon auf --rt-color-accent: unveraendert)
+ *
+ * B) Disposition .rt-disposition (disposition-workspace.css)
+ *   --dispo-warning  -> --rt-color-warning        #926018 / #e2b46b              -> #b45309 / #fbbf24
+ *   --dispo-success  -> --rt-color-success        #237159 / #76c9a7              -> #15803d / #4ade80
+ *   (--dispo-line/-surface/-subtle/-text/-muted sind schon Shell-Aliase: unveraendert)
+ *
+ * C) Seitenpanel .rt-ops-panel (operations-panel.css)
+ *   --panel-warning      -> --rt-color-warning       #8a5206 / #f0c27a           -> #b45309 / #fbbf24
+ *   --panel-warning-soft -> --rt-color-warning-soft  rgb(217 130 7/.10) / rgb(246 167 35/.11) -> #fef3c7 / #3b2a0c
+ *   --panel-warning-line -> Mischung 36 % --rt-color-warning  rgb(217 130 7/.36) / rgb(246 167 35/.32) -> rgb(180 83 9/.36) / rgb(251 191 36/.36)
+ *   --panel-success      -> --rt-color-success       #1f6b4f / #86d6b4           -> #15803d / #4ade80
+ *   --panel-success-soft -> --rt-color-success-soft  rgb(15 157 110/.11) / rgb(52 211 153/.12) -> #dcfce7 / #123524
+ *   (--panel-surface/-inset/-line/-text/-muted/-accent sind schon Shell-Aliase;
+ *    --panel-accent-strong/-soft bleiben: Kontrastwert der App, kein Status)
+ *
+ * D) Kalender .rt-disposition--calendar (operations-calendar.css)
+ *   --calendar-warning      -> --rt-color-warning       #986417 / #edcd91        -> #b45309 / #fbbf24
+ *   --calendar-warning-soft -> --rt-color-warning-soft  #fbf3e5 / #302a21        -> #fef3c7 / #3b2a0c
+ *   --calendar-warning-line -> Mischung 36 % --rt-color-warning  #d6b177 / #846a3c -> rgb(180 83 9/.36) / rgb(251 191 36/.36)
+ *   --cal-ok                -> --rt-color-success       #0f8a61 / #5ec39a        -> #15803d / #4ade80
+ *   --cal-draft             -> --rt-color-info          #1d6fd0 / #7cc0ff        -> #0369a1 / #7dd3fc
+ *   (--cal-open* und --calendar-accent bleiben: Markenrot mit weisser Schrift darauf)
+ *
+ * E) Fahrzeit .rt-travel / .rt-travel-preview (operations-planning.css)
+ *   --travel-ok      -> --rt-color-success        #00846b / #83d4bc              -> #15803d / #4ade80
+ *   --travel-warning -> --rt-color-warning        #a45e09 / #ecc084              -> #b45309 / #fbbf24
+ *   (--travel-conflict bleibt: eigener Konfliktton, kein Token vorhanden)
+ *
+ * F) Leistungsdetail-Reiter, Anfrage-Erfassung, Schichtverteilung, Zeitleiste
+ *   --service-detail-tab-warning -> --rt-color-warning  #a96505 / #f5c361        -> #b45309 / #fbbf24
+ *   --intake-warning             -> --rt-color-warning  #926018 / #e2b46b        -> #b45309 / #fbbf24
+ *   --panel-selection            -> --rt-color-success  #0f9d6e / #34d399        -> #15803d / #4ade80
+ *   --timeline-focus-color       -> --rt-color-success  #0f9d6e / #34d399        -> #15803d / #4ade80
+ *
+ * G) Nie definierte Grundvariablen mit Hex-Rueckfall (var(--rt-border, #e4e7ec) usw.).
+ *    Sie speisen --staffing-*, --planner-*, --travel-ink/-muted/-paper/-soft/-line,
+ *    --service-detail-tab-muted/-border/-surface und rund 150 direkte Stellen in
+ *    operations-planning.css, timeline-planning-actions.css, shift-distribution-panel.css,
+ *    table-surface.css, table-pagination.css, service-detail-tabs.css.
+ *   --rt-border        / --rt-dark-border        -> --rt-color-line           #e4e7ec, #dbe2ec, #dce1e6 … / #303846, #2a394d … -> rgba(148,163,184,.28) / rgba(71,85,105,.58)
+ *   --rt-surface       / --rt-dark-surface       -> --rt-color-surface        #fff / #171d28, #111c2a                      -> #fff / #111a27
+ *   --rt-surface-muted / --rt-dark-surface-muted -> --rt-color-surface-muted  #f7f8fa, #f5f7fa, #f5f6f7 / #222b39, #202836 … -> #f7f9fc / #182435
+ *   --rt-muted         / --rt-dark-muted         -> --rt-color-muted          #637188, #667085, #65717c … / #a5afbd, #a5b2c5 … -> #637188 / #aeb9c9
+ *   --rt-text          / --rt-dark-text          -> --rt-color-text           #182435, #172b46 / #edf2f8, #e5eaf1 …        -> #182435 / #edf2f8
+ *   (--rt-red, --rt-accent, --rt-primary bleiben auf ihrem Rueckfall: Markenrot,
+ *    oft mit weisser Schrift darauf – ein Wechsel auf das helle Dunkel-Rot braeche den Kontrast)
+ *
+ * H) Geometrie – die wenigen Stellen, an denen die App schon eine Variable hat
+ *   --rt-table-radius             -> --rt-radius-md    12px -> 12px (gleich, jetzt gekoppelt)
+ *   --rt-page-header-control-size -> --rt-control-h    44px -> 44px (gleich, jetzt gekoppelt)
+ *   --rt-page-header-gap          -> --rt-space-2      8px  -> 8px  (gleich, jetzt gekoppelt)
+ *   --rt-tab-radius               -> --rt-radius-sm    10px -> 8px  (Schiene = Radius + 4 px Innenrand: 14px -> 12px = --rt-radius-md)
+ *   (--rt-tab-h 42 px bleibt: Schiene waere sonst 52 px hoch; --timeline-badge-radius
+ *    bleibt: traegt Richtungsangaben fuer angeschnittene Balken)
+ *
+ * Alles andere an Radius, Abstand und Kontrollhoehe ist in der App fest
+ * verdrahtet und muss von den Bereichsdateien per Selektor angeglichen werden.
+ */
+
+/* =====================================================================
+ * Teil 1 · Ziel-Tokens (Werte aus css/grunddesign.css)
+ * ===================================================================== */
+html:root {
+    /* Eine Radius-Skala */
+    --rt-radius-sm: 8px;    /* Chips, kleine Kontrollen, Menueeintraege */
+    --rt-radius-md: 12px;   /* Felder, Knoepfe, Karten, Tabellenrahmen */
+    --rt-radius-lg: 16px;   /* Dialoge, Seitenspalten, grosse Flaechen */
+    --rt-radius-full: 999px;
+
+    /* Eine Abstandsskala (4er-Raster) */
+    --rt-space-1: 4px;
+    --rt-space-2: 8px;
+    --rt-space-3: 12px;
+    --rt-space-4: 16px;
+    --rt-space-5: 20px;
+    --rt-space-6: 24px;
+    --rt-space-8: 32px;
+
+    /* Feste Rollen */
+    --rt-gap-page: var(--rt-space-3);      /* Seitenkopf -> Inhalt */
+    --rt-gap-section: var(--rt-space-5);   /* Abschnitt -> Abschnitt */
+    --rt-gap-field: var(--rt-space-4);     /* Feld -> Feld */
+    --rt-pad-card: var(--rt-space-5);      /* Karten-Innenabstand */
+
+    /* Kontrollhoehen */
+    --rt-control-h: 44px;
+    --rt-control-h-sm: 36px;
+
+    /* Schriftrollen */
+    --rt-text-title: 1.5rem;      /* Seitentitel 24px / 600 */
+    --rt-text-section: 1.125rem;  /* Abschnitt 18px / 600 */
+    --rt-text-card: 1rem;         /* Kartentitel 16px / 600 */
+    --rt-text-body: 0.875rem;     /* Fliesstext 14px */
+    --rt-text-meta: 0.75rem;      /* Nebentext 12px */
+    --rt-text-eyebrow: 0.6875rem; /* Dachzeile 11px, Versalien */
+
+    /* Statusfarben. Die App hat dafuer keine gemeinsame Variable (jedes Modul
+       eigene Hex-Werte) – deshalb stehen hier, und nur hier, feste Werte. */
+    --rt-color-success: #15803d;
+    --rt-color-success-soft: #dcfce7;
+    --rt-color-warning: #b45309;
+    --rt-color-warning-soft: #fef3c7;
+    --rt-color-info: #0369a1;
+    --rt-color-info-soft: #e0f2fe;
+
+    /* Abgeleitete Rahmenfarben der Statusflaechen (folgen Hell/Dunkel mit) */
+    --rt-color-success-line: color-mix(in srgb, var(--rt-color-success) 36%, transparent);
+    --rt-color-warning-line: color-mix(in srgb, var(--rt-color-warning) 36%, transparent);
+    --rt-color-info-line: color-mix(in srgb, var(--rt-color-info) 36%, transparent);
+}
+
+html.dark:root {
+    --rt-color-success: #4ade80;
+    --rt-color-success-soft: #123524;
+    --rt-color-warning: #fbbf24;
+    --rt-color-warning-soft: #3b2a0c;
+    --rt-color-info: #7dd3fc;
+    --rt-color-info-soft: #0c2f44;
+}
+
+@media (max-width: 639px) {
+    html:root {
+        --rt-pad-card: var(--rt-space-4);
+        --rt-gap-section: var(--rt-space-4);
+    }
+}
+
+/* =====================================================================
+ * Teil 2 · Umlenkungen der Modulvariablen (nur Disposition)
+ * Die Selektoren sind bewusst eine Klasse staerker als die App-Regeln
+ * (.dark .rt-ops, html.dark .rt-ops-panel …), damit sie in beiden Themes
+ * gewinnen, ohne !important.
+ * ===================================================================== */
+
+/* A) Betriebsbereich: --ops-* auf die Farb-Tokens der App */
+html:root :is(.rt-disposition-page .rt-ops, .rt-ops.rt-disposition, .rt-ops.rt-ops-panel) {
+    --ops-ink: var(--rt-color-text);
+    --ops-muted: var(--rt-color-muted);
+    --ops-line: var(--rt-color-line);
+    --ops-platform: var(--rt-color-surface-muted);
+    --ops-sheet: var(--rt-color-surface);
+    --ops-ok: var(--rt-color-success);
+    --ops-warn: var(--rt-color-warning);
+}
+
+/* B) Disposition: Statusfarben (Mail-Postfach ausgenommen) */
+html:root .rt-disposition:not(.rt-disposition-mailbox, .rt-unified-inbox) {
+    --dispo-warning: var(--rt-color-warning);
+    --dispo-success: var(--rt-color-success);
+}
+
+/* C) Seitenpanel: Statusfarben */
+html:root .rt-ops-panel.rt-ops {
+    --panel-warning: var(--rt-color-warning);
+    --panel-warning-soft: var(--rt-color-warning-soft);
+    --panel-warning-line: var(--rt-color-warning-line);
+    --panel-success: var(--rt-color-success);
+    --panel-success-soft: var(--rt-color-success-soft);
+}
+
+/* D) Kalender der Disposition */
+html:root .rt-disposition.rt-disposition--calendar {
+    --calendar-warning: var(--rt-color-warning);
+    --calendar-warning-soft: var(--rt-color-warning-soft);
+    --calendar-warning-line: var(--rt-color-warning-line);
+    --cal-ok: var(--rt-color-success);
+    --cal-draft: var(--rt-color-info);
+}
+
+/* E) Fahrzeit-Anzeige */
+html:root :is(.rt-disposition-page, .rt-ops-panel) :is(.rt-travel, .rt-travel-preview) {
+    --travel-ok: var(--rt-color-success);
+    --travel-warning: var(--rt-color-warning);
+}
+
+/* F) Leistungsdetail-Reiter, Anfrage-Erfassung, Schichtverteilung, Zeitleiste */
+html:root :is(.rt-disposition-page, .rt-ops-panel) .rt-service-detail-tab {
+    --service-detail-tab-warning: var(--rt-color-warning);
+}
+html:root :is(.rt-disposition-page, .rt-ops-panel, .rt-disposition-drawer) .rt-intake-drawer {
+    --intake-warning: var(--rt-color-warning);
+}
+html:root :is(.rt-disposition-page, .rt-ops-panel) .rt-shift-distribution--side {
+    --panel-selection: var(--rt-color-success);
+}
+html:root :is(.rt-disposition-page, .rt-ops-panel) .rt-personnel-timeline {
+    --timeline-focus-color: var(--rt-color-success);
+}
+
+/* G) Grundvariablen, die die App nie definiert (heute greift ueberall der
+      Hex-Rueckfall). Hell- und Dunkel-Name zeigen auf dasselbe Token, weil
+      das Token selbst mit dem Theme wechselt. */
+html:root :is(.rt-disposition-page, .rt-disposition:not(.rt-disposition-mailbox, .rt-unified-inbox), .rt-ops-panel) {
+    --rt-border: var(--rt-color-line);
+    --rt-dark-border: var(--rt-color-line);
+    --rt-surface: var(--rt-color-surface);
+    --rt-dark-surface: var(--rt-color-surface);
+    --rt-surface-muted: var(--rt-color-surface-muted);
+    --rt-dark-surface-muted: var(--rt-color-surface-muted);
+    --rt-muted: var(--rt-color-muted);
+    --rt-dark-muted: var(--rt-color-muted);
+    --rt-text: var(--rt-color-text);
+    --rt-dark-text: var(--rt-color-text);
+}
+
+/* H) Geometrie: vorhandene Variablen an die Tokens koppeln */
+html:root :is(.rt-disposition-page, .rt-ops-panel) :is(.rt-table-frame, [data-table-html-frame]) {
+    --rt-table-radius: var(--rt-radius-md);
+}
+html:root .rt-disposition-page .rt-page-header--compact[data-page-header] {
+    --rt-page-header-control-size: var(--rt-control-h);
+    --rt-page-header-gap: var(--rt-space-2);
+}
+html:root :is(.rt-disposition-page, .rt-ops-panel) [data-rt-tabs-root] {
+    --rt-tab-radius: var(--rt-radius-sm);
+}
+
+/* ===== rahmen ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · Bereich RAHMEN
+ * =====================================================================
+ * Seitenrahmen der fuenf Dispositionsseiten (attention, cases, shifts,
+ * planning, duty): kompakter Seitenkopf, Suchleiste, Tabellenfuss,
+ * Hinweise – und die Arbeitsliste als Ganzes.
+ * Tokens und Umlenkungen stehen in basis.css. Nur CSS, keine Struktur.
+ *
+ * Geltung:
+ *   .rt-disposition-page                         cases, shifts, planning, duty
+ *   section.rt-ops[aria-label="Arbeitsliste"]    Arbeitsliste (Seite ohne eigene Klasse)
+ *   section.rt-ops[aria-label="Leitstelle"]      dieselbe Komponente im Dienststand
+ *   [data-topbar-planning-navigation]            Ansichtswechsel der Disposition in der Topbar
+ * Personal ("Meine Aufgaben"), Mail, Chat, Wagenliste, Kundenportal: nicht getroffen.
+ */
+
+/* =====================================================================
+ * 1 · Kompakter Seitenkopf: eine Rundung fuer alle 44-px-Steuerelemente
+ *     (heute 10 px, Info-Knopf je nach Seite 10 oder 12 px, "…" 10 px)
+ * ===================================================================== */
+html:root .rt-disposition-page .rt-page-header--compact :is(
+    [data-page-header-control],
+    [data-page-info-button],
+    .rt-ui-button:not(.rt-multi-toggle__button, .rt-shift-plan-timeline-zoom__button),
+    [role='combobox'],
+    .rt-unified-inbox__more > summary,
+    .rt-calendar-today,
+    .rt-calendar-open-toggle,
+    .rt-calendar-period-group,
+    .rt-shift-plan-timeline-zoom
+) {
+    border-radius: var(--rt-radius-md);
+}
+
+/* Gruppen mit Innenrand (Tag/Woche, Kalender-Zeitraum): innen die kleine Rundung.
+   Die Tag/Woche-Knoepfe erbten die 44 px des Kopfes und ragten ueber den
+   Gruppenrahmen (44 px aussen, 36 px innen) – jetzt fuellen sie genau die Gruppe. */
+html:root .rt-disposition-page .rt-page-header--compact .rt-shift-plan-timeline-zoom .rt-shift-plan-timeline-zoom__button.rt-ui-button {
+    height: 100%;
+    min-height: 0;
+    border-radius: var(--rt-radius-sm);
+}
+html:root .rt-disposition-page .rt-page-header--compact :is(.rt-calendar-step, .rt-calendar-period-trigger) {
+    border-radius: var(--rt-radius-sm);
+}
+
+/* Menue hinter "…": Flaeche und Rahmen aus Tokens statt #fff/#d8e0ec bzw. #101827/#334155 */
+html:root .rt-disposition-page .rt-page-header--compact .rt-unified-inbox__more > div {
+    border-color: var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+    background: var(--rt-color-surface);
+}
+html:root .rt-disposition-page .rt-page-header--compact .rt-unified-inbox__more > div > button {
+    border-radius: var(--rt-radius-sm);
+}
+
+/* Schmal (<= 767 px) rueckt die App die Kopf-Steuerung auf 4 px zusammen, damit
+   sie in zwei Zeilen passt. basis.css koppelt den Abstand fest an 8 px – hier
+   der schmale Wert aus dem Raster zurueck, sonst wird der Kopf 4–8 px hoeher. */
+@media (max-width: 767.98px) {
+    html:root .rt-disposition-page .rt-page-header--compact[data-page-header] {
+        --rt-page-header-gap: var(--rt-space-1);
+    }
+}
+
+/* Sichtbarer Fokus auf den Kopf-Knoepfen ohne eigenen Ring */
+html:root .rt-disposition-page .rt-page-header--compact :is([data-page-header-control], [data-page-info-button], .rt-calendar-today, .rt-calendar-open-toggle, .rt-calendar-step, .rt-calendar-period-trigger):focus-visible {
+    outline: 2px solid var(--rt-color-accent);
+    outline-offset: 2px;
+}
+
+/* =====================================================================
+ * 2 · Abstand Seitenkopf -> Inhalt: ueberall --rt-gap-page (12 px)
+ *     heute: Arbeitsliste 12 px, die vier kompakten Seiten 8 px
+ * ===================================================================== */
+html:root .rt-disposition-page.rt-page-section:has(> .rt-page-header--compact) {
+    row-gap: var(--rt-gap-page);
+}
+/* !important: page-header.css setzt den Abstand selbst mit !important */
+html:root .rt-disposition-page.rt-page-section > .rt-page-header--compact ~ [data-page-loading-region] {
+    margin-block-start: var(--rt-gap-page) !important;
+}
+/* Seiten mit eigener Hoehenfuehrung (Flex/Grid): Abstand kommt dort aus row-gap,
+   der Rand bleibt wie in der App 0 (!important wie dort). */
+html:root .rt-disposition-page.rt-page-section:has(> .rt-page-header--compact):is(:has(.rt-shift-plan), :has([data-orders-list-scroll]), :has([data-disposition-viewport])) > [data-page-loading-region] {
+    margin-block-start: 0 !important;
+}
+
+/* =====================================================================
+ * 3 · Arbeitsliste: Seitenkopf mit Titel (einzige Dispositionsseite mit
+ *     sichtbarem Titel) an die Kontrollhoehe der anderen Seiten angleichen
+ * ===================================================================== */
+html:root .rt-page-section:has(> [data-page-loading-region] section.rt-ops[aria-label="Arbeitsliste"]) > [data-page-header] {
+    min-height: var(--rt-control-h);
+}
+/* Zurueck- und Info-Knopf 40 px -> 44 px, Rahmen wie die Kopf-Knoepfe der anderen Seiten */
+html:root .rt-page-section:has(> [data-page-loading-region] section.rt-ops[aria-label="Arbeitsliste"]) > [data-page-header] :is([data-page-info-button], [data-page-header-control]),
+html:root .rt-page-section:has(> [data-page-loading-region] section.rt-ops[aria-label="Arbeitsliste"]) > [data-page-header] > button {
+    /* !important: Legacy-Tailwind (.h-10/.w-10) und [data-page-header-control] setzen die 40 px mit !important */
+    width: var(--rt-control-h) !important;
+    min-width: var(--rt-control-h) !important;
+    height: var(--rt-control-h) !important;
+    min-height: var(--rt-control-h) !important;
+    border-color: var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+}
+html:root .rt-page-section:has(> [data-page-loading-region] section.rt-ops[aria-label="Arbeitsliste"]) > [data-page-header] h1 {
+    /* Die App meint hier schon 24 px (sm:text-2xl); Legacy-Tailwind .text-xl haelt
+       mit !important 20 px fest – deshalb !important. */
+    font-size: var(--rt-text-title) !important;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+/* =====================================================================
+ * 4 · Arbeitsliste / Dienststand: ein Abstandsraster im Inhalt
+ *     Der Stapel hat 20 px Abstand, aber leere Zeilen (Rueckmeldungs-
+ *     Bereich, leere Werkzeugzeile) und Zusatzraender (mb-3/mb-4, mt-4)
+ *     machten daraus 40, 48 und 60 px. Jetzt ueberall --rt-gap-section.
+ * ===================================================================== */
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) {
+    --rt-dispo-stack-gap: var(--rt-gap-section);
+    row-gap: var(--rt-dispo-stack-gap);
+}
+/* Suchleiste und Tabelle bringen eigene Raender mit – der Stapel fuehrt den Abstand */
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) > .rt-table-toolbar {
+    margin-block-end: 0 !important; /* Legacy-Tailwind .mb-3 ist !important */
+}
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) > .rt-table-frame {
+    margin-block-start: 0 !important; /* Legacy-Tailwind .mt-4 ist !important */
+}
+/* Leere Stapelzeilen (0 px hoch) duerfen keinen zweiten Abstand erzeugen.
+   Der Rueckmeldungs-Bereich gilt nur als leer, solange weder Fehler noch
+   Statusmeldung noch der sichtbare Offline-Hinweis darin stehen. */
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) > :is(
+    header.ops-toolbar:not(:has(*)),
+    div[aria-live]:not(:has(> :not([wire\:offline]), > [wire\:offline][style]:not([style*="none"])))
+) + * {
+    margin-block-start: calc(-1 * var(--rt-dispo-stack-gap));
+}
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) > header.ops-toolbar:not(:has(*)) + div[aria-live]:not(:has(> :not([wire\:offline]), > [wire\:offline][style]:not([style*="none"]))) + * {
+    margin-block-start: calc(-2 * var(--rt-dispo-stack-gap));
+}
+/* Tabelle und Blaetterleiste sind ein Koerper (oben 12 px rund, unten 12 px rund):
+   die 20 px Luecke dazwischen entfaellt. */
+html:root section.rt-ops.ops-stack:is([aria-label="Arbeitsliste"], [aria-label="Leitstelle"]) > .rt-table-frame + .rt-table-pagination {
+    /* !important: table-surface.css setzt hier selbst margin-block-start: 0 !important –
+       die App will die Leiste schon buendig, der Stapelabstand verhindert es. */
+    margin-block-start: calc(-1 * var(--rt-dispo-stack-gap)) !important;
+}
+
+/* Umschalter im Inhalt: Schiene 12 px, Knoepfe 8 px (Statusfilter-Schiene heute 9 px) */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) :is(.rt-multi-toggle, .rt-status-menu .rt-status-menu__group) {
+    border-radius: var(--rt-radius-md);
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-multi-toggle .rt-multi-toggle__button.rt-ui-button {
+    border-radius: var(--rt-radius-sm);
+}
+/* Auswahl neben dem Umschalter (Leitstelle): Standardfeld 53,6 px -> Kontrollhoehe 44 px */
+html:root .rt-disposition-page .ops-toolbar > .rt-select [role='combobox'] {
+    min-height: var(--rt-control-h);
+    padding-block: 6px;
+    border-radius: var(--rt-radius-md);
+}
+
+/* =====================================================================
+ * 5 · Suchleiste ueber Tabellen: eine Feldoptik, eine Beschriftung
+ *     heute: "SUCHEN" 10 px Versalien neben "Von"/"Bis" 14 px halbfett;
+ *     Suchfeld 12 px rund, Datumsfeld 10 px, drei Rahmen-/Flaechentoene
+ * ===================================================================== */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar :is(.rt-filter-field__label, label.rt-ui-field-label) {
+    min-height: 0.875rem;
+    margin-block-end: 0;
+    color: var(--rt-color-muted);
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 700;
+    letter-spacing: 0.045em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar label.rt-ui-field-label {
+    /* !important: Legacy-Tailwind (.text-sm, .font-semibold, .mb-2) setzt diese Werte mit !important */
+    margin-block-end: 0.375rem !important; /* wie der Abstand unter "Suchen" */
+    padding-inline: 0.125rem;
+    font-size: var(--rt-text-eyebrow) !important;
+    font-weight: 700 !important;
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar .rt-ui-date-field .rt-ui-date-field__shell {
+    border-radius: var(--rt-radius-md);
+}
+/* Ruhezustand von Suchfeld und Datumsfeld wie die Steuerelemente im Seitenkopf;
+   Fokus, offenes Feld und Fehler bleiben bei der App. */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar .rt-expandable-search[data-search-context='table'] .rt-expandable-search__input:not(:focus),
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar .rt-ui-date-field .rt-ui-date-field__shell:not(:focus-within, [data-open='true'], [data-invalid='true']) {
+    border-color: var(--rt-color-line);
+    background: var(--rt-color-surface);
+    box-shadow: 0 1px 2px rgb(24 32 53 / .04);
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar .rt-expandable-search[data-search-context='table'] .rt-expandable-search__input:hover:not(:focus),
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-toolbar .rt-ui-date-field .rt-ui-date-field__shell:hover:not(:focus-within, [data-open='true'], [data-invalid='true']) {
+    border-color: color-mix(in srgb, var(--rt-color-accent) 28%, var(--rt-color-line));
+}
+
+/* =====================================================================
+ * 6 · Tabellenfuss / Blaetterleiste
+ * ===================================================================== */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-pagination {
+    min-height: var(--rt-control-h);
+    font-size: var(--rt-text-meta); /* 11 px -> 12 px = Nebentext */
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-pagination :is(.rt-table-pagination__button, .rt-table-pagination__mobile-page)::before {
+    border-radius: var(--rt-radius-sm);
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-pagination__controls .rt-table-pagination__indicator {
+    clip-path: inset(8px 4px round var(--rt-radius-sm));
+}
+html:root .rt-disposition-page .rt-service-pagination {
+    border-radius: 0 0 var(--rt-radius-md) var(--rt-radius-md);
+}
+
+/* =====================================================================
+ * 7 · Hinweise (x-operations.feedback) und Leerzustand
+ *     Fehlerbox 8 px -> 12 px wie x-ui.feedback.alert; die Erfolgsmeldung
+ *     war nackter Text und bekommt dieselbe Box in der Erfolgsfarbe.
+ * ===================================================================== */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .ops-errors,
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) div[aria-live] > p[role='status'] {
+    margin: 0;
+    padding: var(--rt-space-3) var(--rt-space-4);
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: var(--rt-radius-md);
+    font-size: var(--rt-text-body);
+    line-height: 1.45;
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) div[aria-live] > p[role='status'] {
+    background: var(--rt-color-success-soft);
+    color: var(--rt-color-success);
+    font-weight: 600;
+}
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) div[aria-live] > .ops-errors + p[role='status'] {
+    margin-block-start: var(--rt-space-2);
+}
+/* Leerzustand in Tabellen: Text in der Fliesstext-Rolle, Titel halbfett */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) .rt-table-frame .rt-table-empty {
+    padding: var(--rt-space-4);
+    color: var(--rt-color-muted);
+    font-size: var(--rt-text-body);
+    line-height: 1.5;
+}
+
+/* =====================================================================
+ * 8 · Ansichtswechsel in der Topbar (Eingang, Angebote, Auftraege, …)
+ *     Knopf und wandernde Markierung 7 px -> 8 px wie alle Umschalter
+ * ===================================================================== */
+@media (min-width: 768px) {
+    html:root [data-topbar-planning-navigation] .rt-area-menu.rt-multi-toggle .rt-multi-toggle__button.rt-ui-button,
+    html:root [data-topbar-planning-navigation] .rt-area-menu .rt-area-menu__indicator {
+        border-radius: var(--rt-radius-sm);
+    }
+}
+
+/* ===== vorgaenge ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · Bereich VORGAENGE
+ * =====================================================================
+ * Seite /arbeitsplatz/ansicht/cases mit den Ansichten Eingang, Angebote,
+ * Auftraege und Schichten (Leistungsuebersicht). Tokens stehen in basis.css.
+ *
+ * Geltung – bewusst eng:
+ *   .rt-disposition-page [data-case-workspace] .rt-table-frame   alle Listen der Vorgangsseite
+ *   .rt-disposition-page .rt-service-table                        x-operations.service-table
+ *                                                                 (dieselbe Tabelle in der Schichtplanung)
+ * Tabellen in Personal, Kunden, Mail, Chat, Kundenportal und Wagenliste
+ * werden nicht getroffen (kein .rt-disposition-page bzw. kein Vorgangs-Host).
+ *
+ * Nur Optik: Hoehen, Abstaende, Rundungen, Linien, Farben ueber Tokens,
+ * Schriftgewichte. Keine Spalten, keine Reihenfolge, nichts ausgeblendet.
+ * !important steht nur dort, wo app.css selbst !important setzt.
+ */
+
+/* ---------------------------------------------------------------------
+ * 1 · Kartenhuelle: eine Flaeche, eine Rundung, eine Linie
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) {
+    --rt-table-radius: var(--rt-radius-md);
+    --rt-table-divider: var(--rt-color-line);
+    --rt-table-row-hover: color-mix(in srgb, var(--rt-color-accent) 5%, transparent);
+    background: var(--rt-color-surface);
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) > .rt-table-core {
+    background: var(--rt-color-surface);
+}
+
+/* Fuss der Tabelle (Seitenzahl): gleiche Linie und Rundung wie die Karte.
+   Eingang hatte rgba(148,163,184,.28), Auftraege/Schichten #dbe2ec. */
+html:root .rt-disposition-page [data-case-workspace] :is(div, section):has(> .rt-table-pagination) {
+    border-top-color: var(--rt-color-line);
+    border-radius: 0 0 var(--rt-radius-md) var(--rt-radius-md);
+    background: var(--rt-color-surface);
+}
+
+/* Eine Kartenkontur fuer alle vier Ansichten. Der Eingang liegt schon in
+   einer umrandeten Karte (.rt-disposition-panel, 1 px Linie); Angebote,
+   Auftraege und Schichten standen randlos auf der Seitenflaeche. Tabelle und
+   Fuss bekommen dort dieselbe 1-px-Linie; die Trennlinie dazwischen bleibt
+   die eine Linie, die sie schon war (jetzt Unterkante der Tabelle). */
+html:root .rt-disposition-page [data-case-workspace] .rt-table-frame:not(.rt-disposition-panel *) {
+    border: 1px solid var(--rt-color-line);
+    /* app.css: html.dark .rt-ui-surface setzt border-color mit !important */
+    border-color: var(--rt-color-line) !important;
+}
+
+html:root .rt-disposition-page [data-case-workspace] :is(div, section):has(> .rt-table-pagination):not(.rt-disposition-panel *) {
+    border: 1px solid var(--rt-color-line);
+    border-top: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * 2 · Tabellenkopf: eine Hoehe (44 px), eine Flaeche, eine Dachzeilen-Typo
+ *     Vorher 48 px (Eingang, Angebote) gegen 60 px (Auftraege, Schichten).
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-head {
+    min-height: var(--rt-control-h);
+    padding-block: 0;
+    align-items: center;
+    /* app.css setzt Flaeche und Farbe des Kopfes mit !important */
+    background: var(--rt-color-surface-muted) !important;
+    color: var(--rt-color-muted) !important;
+    box-shadow: inset 0 -1px 0 var(--rt-color-line);
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-head-cell {
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-head .rt-table-sort-control {
+    border-radius: var(--rt-radius-sm);
+    /* Sortierbare Koepfe sind Knoepfe und erbten die Versalien nicht:
+       "Leistung" stand neben "ORT". Jetzt eine Schreibweise im Kopf. */
+    text-transform: uppercase;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-head .rt-table-sort-control:hover {
+    background: var(--rt-color-nav-hover);
+    color: var(--rt-color-text) !important; /* app.css: color !important */
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-head .rt-table-sort-control:focus-visible {
+    color: var(--rt-color-text) !important; /* app.css: color !important */
+    box-shadow: inset 0 0 0 2px var(--rt-color-accent);
+}
+
+/* ---------------------------------------------------------------------
+ * 3 · Zeilen: gleiche Flaeche, gleiche Trennlinie, ruhiger Hover
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-row {
+    background: transparent;
+    border-bottom-color: var(--rt-color-line) !important; /* app.css: border-bottom-color !important */
+}
+
+/* Zellabstand bleibt 8 px (= --rt-space-2) wie in table-records.css; die
+   schmalen Karten-Layouts der App setzen ihn selbst auf 0 und bleiben so. */
+
+/* Hover: Toenung und Akzentkante bleiben, das Anheben mit Schlagschatten entfaellt. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+    html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-row:hover {
+        box-shadow: inset 3px 0 0 color-mix(in srgb, var(--rt-color-accent) 45%, transparent);
+        transform: none;
+    }
+}
+
+/* Auswahl: weiche Akzentflaeche + Kante, hell und dunkel aus demselben Token. */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-row.rt-table-row-selected {
+    background: color-mix(in srgb, var(--rt-color-accent) 10%, transparent) !important; /* app.css: background !important */
+    box-shadow: inset 3px 0 0 var(--rt-color-accent);
+}
+
+/* Fokus: ein Ring fuer Zeile und Titel. */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-row:focus-visible {
+    background: var(--rt-table-row-hover) !important; /* app.css: background !important */
+    box-shadow: inset 0 0 0 2px var(--rt-color-accent);
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-record__title:focus-visible {
+    outline: 2px solid var(--rt-color-accent);
+    outline-offset: 2px;
+    border-radius: var(--rt-radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * 4 · Typo-Hierarchie: Hauptzeile 600, Werte 500, Nebenzeile gedaempft
+ *     Vorher Titel 550 (Eingang) / 650 (Angebote) / 600 (Auftraege).
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-value {
+    color: var(--rt-color-text);
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) :is(
+    .rt-table-cell--primary .rt-table-value,
+    .rt-table-record__title,
+    .rt-table-record__title.rt-ui-button
+) {
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-record__title.rt-ui-button {
+    color: var(--rt-color-text) !important; /* table-records.css: color !important */
+    border-radius: var(--rt-radius-sm);
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) :is(.rt-table-record__title, .rt-table-record__title.rt-ui-button):hover {
+    color: var(--rt-color-accent) !important; /* table-records.css: color !important */
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) :is(.rt-table-record__meta, .rt-table-meta) {
+    color: var(--rt-color-muted);
+    line-height: 1.5;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-record__eyebrow {
+    color: var(--rt-color-muted);
+    font-size: var(--rt-text-eyebrow);
+    line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------------
+ * 5 · Statusmarken (x-operations.status / x-ui.badge size="sm")
+ *     Eine Chip-Geometrie, Statusfarben aus den Tokens.
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-ui-badge[data-rt-size="sm"] {
+    padding: 3px var(--rt-space-2);
+    border-radius: var(--rt-radius-sm);
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 600;
+    line-height: 1.45;
+    /* Der Glanz-/Schlagschatten der Tabellen-Badges entfaellt; die feine
+       Kontur (in app.css vom Schatten ueberschrieben) kommt zurueck. */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+}
+
+/* app.css faerbt Badges im Dunkeln mit !important – daher auch hier. */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-ui-badge:is([data-rt-tone="green"], [data-rt-tone="emerald"]) {
+    color: var(--rt-color-success) !important;
+    background-color: var(--rt-color-success-soft) !important;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-ui-badge:is([data-rt-tone="amber"], [data-rt-tone="yellow"]) {
+    color: var(--rt-color-warning) !important;
+    background-color: var(--rt-color-warning-soft) !important;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-ui-badge:is([data-rt-tone="sky"], [data-rt-tone="blue"]) {
+    color: var(--rt-color-info) !important;
+    background-color: var(--rt-color-info-soft) !important;
+}
+
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-ui-badge:is([data-rt-tone="slate"], [data-rt-tone="gray"]) {
+    color: var(--rt-color-muted) !important;
+    background-color: var(--rt-color-surface-muted) !important;
+}
+
+/* ---------------------------------------------------------------------
+ * 6 · Zeilenaktion ("Angaben pruefen >"): gleiche Rundung, buendig zur
+ *     Nebenzeile darunter (der Knopf hatte 8 px Innenabstand links).
+ * --------------------------------------------------------------------- */
+html:root .rt-disposition-page [data-case-workspace] .rt-table-frame .rt-table-row .rt-ui-button-link:not(.rt-table-record__title) {
+    margin-inline-start: calc(var(--rt-space-2) * -1);
+    border-radius: var(--rt-radius-sm);
+    font-size: 13px; /* wie die Werte der Zeile; vorher 14 px neben 13 px */
+}
+
+/* Auswahlkaestchen der Zeile und des Kopfes: kleine Kontrolle, kleine Rundung. */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-select-trigger {
+    border-radius: var(--rt-radius-sm);
+}
+
+/* Leerzustand in derselben Flaeche wie die Karte. */
+html:root .rt-disposition-page :is([data-case-workspace] .rt-table-frame, .rt-service-table) .rt-table-empty {
+    background: var(--rt-color-surface);
+    color: var(--rt-color-muted);
+}
+
+/* ===== panel ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · Bereich PANEL
+ * =====================================================================
+ * Rechte Seitenpanels der Disposition (x-operations.panel -> .rt-ops-panel[data-ops-panel]):
+ * Leistungsdetails, Schichtdetails (Plan und Kalender), Schicht bearbeiten sowie
+ * der Eingangs-Drawer (.rt-intake-drawer). Struktur bleibt: Kopf -> Reiter ->
+ * Inhalt -> Fuss, Breite und Einfahrt unveraendert. Hier wird nur angeglichen:
+ * eine Radius-Skala, ein Abstandsraster, eine Kontrollhoehe, eine Schriftskala.
+ *
+ * Geltung: Alles haengt an .rt-ops-panel[data-ops-panel] bzw. .rt-intake-drawer.
+ * Die Reiterleiste x-operations.panel.tabs wird auch ausserhalb benutzt
+ * (Mitarbeiterprofil, Geraete, Anruf-Fenster, Chat-Dialog, Schichtverteilung) –
+ * dort greift nichts, weil kein .rt-ops-panel[data-ops-panel] darueber liegt.
+ * Tokens und Farbumlenkungen stehen in basis.css.
+ */
+
+/* ---------------------------------------------------------------------
+ * 1 · Kopf
+ * ------------------------------------------------------------------- */
+@media (min-width: 601px) {
+    /* 18/24/16 px und 14 px Spalte -> 16/24 px und 12 px (4er-Raster) */
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__header {
+        column-gap: var(--rt-space-3);
+        padding: var(--rt-space-4) var(--rt-space-6);
+    }
+}
+
+@media (max-width: 600px) {
+    /* mobil 14/16 px -> 12/16 px */
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__header {
+        padding: var(--rt-space-3) var(--rt-space-4);
+    }
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__icon {
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__eyebrow {
+    font-size: var(--rt-text-eyebrow);
+}
+
+/* Titelgewicht wie alle Titel des Grunddesigns (700 -> 600); Groesse 20 px bleibt */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__title {
+    margin-top: var(--rt-space-1);
+    font-weight: 600;
+}
+
+/* 13 px -> 14 px (Fliesstext) */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__subtitle {
+    font-size: var(--rt-text-body);
+}
+
+/* Icon-Knopf 11 px -> 12 px, Hoehe ueber das Token (44 px, gleich) */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__icon-button {
+    width: var(--rt-control-h);
+    height: var(--rt-control-h);
+    border-radius: var(--rt-radius-md);
+}
+
+/* Eckdaten: 14 px -> 12 px Abstand zum Titel, 12,5 px -> 12 px Schrift */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__meta {
+    gap: var(--rt-space-2) var(--rt-space-4);
+    margin-top: var(--rt-space-3);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__fact {
+    gap: var(--rt-space-2);
+    font-size: var(--rt-text-meta);
+}
+
+/* ---------------------------------------------------------------------
+ * 2 · Statusmarken: Pille (999 px, 24 px hoch, 11,5 px/700) und Badge
+ *     (6 px, 21 px hoch, 11 px/600) stehen im Kopf nebeneinander -> eine Form
+ * ------------------------------------------------------------------- */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__pill {
+    height: 22px;
+    padding: 0 var(--rt-space-2);
+    border-radius: var(--rt-radius-sm);
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 600;
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ui-badge {
+    min-height: 22px;
+    border-radius: var(--rt-radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * 3 · Reiterleiste (Unterstrich-Variante der Panels)
+ *     48 px -> 44 px, 13 px -> 14 px; Reitertext fluchtet mit dem Kopf (24 px)
+ * ------------------------------------------------------------------- */
+@media (min-width: 601px) {
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__tabs--panel:not(.rt-intake-drawer__tabs) {
+        padding: 0 var(--rt-space-3);
+    }
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__tabs--panel:not(.rt-intake-drawer__tabs) > .rt-ops-panel__tab {
+    gap: var(--rt-space-2);
+    min-height: var(--rt-control-h);
+    padding: 0 var(--rt-space-3);
+}
+
+/* 13 px -> 14 px nur im normalen Fenster: am Telefon rollt die Leiste schon heute
+   seitlich (627 px bei 390 px Breite) – groessere Schrift haette sie auf 661 px verlaengert. */
+@media (min-width: 601px) {
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__tabs--panel:not(.rt-intake-drawer__tabs) > .rt-ops-panel__tab {
+        font-size: var(--rt-text-body);
+    }
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__tab:focus-visible {
+    border-radius: var(--rt-radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * 4 · Rumpf und Gruppenkarten
+ * ------------------------------------------------------------------- */
+@media (min-width: 601px) {
+    /* 20/24/28 px -> 20/24/24 px */
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__body {
+        padding: var(--rt-space-5) var(--rt-space-6) var(--rt-space-6);
+    }
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__section {
+    gap: var(--rt-space-4);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__section:focus-visible {
+    border-radius: var(--rt-radius-md);
+}
+
+/* Karte: 14 px -> 12 px, 16/18 px -> 20 px (mobil 16 px) wie jede Karte */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__group {
+    padding: var(--rt-pad-card);
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__group-head {
+    gap: var(--rt-space-1) var(--rt-space-3);
+    margin-bottom: var(--rt-space-3);
+}
+
+/* Kartentitel 14 px/700 -> 16 px/600, gleich den Abschnittstiteln der Leistungsdetails */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__group-title {
+    font-size: var(--rt-text-card);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+}
+
+/* Abschnittstitel im Panel: 650 (.rt-ops h3) und 600 (Leistungsdetails) -> 600 */
+html:root .rt-ops-panel[data-ops-panel] :is(h3, h4) {
+    font-weight: 600;
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__group-meta {
+    font-size: var(--rt-text-meta);
+}
+
+/* Lauftexte 13 px -> 14 px */
+html:root .rt-ops-panel[data-ops-panel] :is(.rt-ops-panel__text, .rt-ops-panel__notice-text, .rt-ops-panel__errors) {
+    font-size: var(--rt-text-body);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__notice {
+    gap: var(--rt-space-2) var(--rt-space-4);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__list {
+    border-radius: var(--rt-radius-md);
+}
+
+/* ---------------------------------------------------------------------
+ * 5 · Faktenzeilen: Bezeichnung 13 px -> 12 px, Wert 13,5 px -> 14 px,
+ *     beide auf einer Grundlinie
+ * ------------------------------------------------------------------- */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__row {
+    align-items: baseline;
+    column-gap: var(--rt-space-4);
+    row-gap: var(--rt-space-1);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__row > dt {
+    font-size: var(--rt-text-meta);
+    line-height: 1.5;
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__row > dd {
+    font-size: var(--rt-text-body);
+    line-height: 1.5;
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__row > dd small {
+    font-size: var(--rt-text-meta);
+}
+
+/* ---------------------------------------------------------------------
+ * 6 · Felder im Bearbeiten-Zustand und Knoepfe
+ * ------------------------------------------------------------------- */
+/* Feldabstand 14/16 px -> 16 px */
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__fields {
+    gap: var(--rt-gap-field);
+}
+
+/* Feld 53,6 px hoch / 13,1 px Radius -> 44 px / 12 px (eine Kontrollhoehe) */
+html:root .rt-ops-panel[data-ops-panel] :is(.rt-ui-field-control, .rt-ui-field-shell) {
+    min-height: var(--rt-control-h);
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-ops-panel[data-ops-panel] :is(input, select).rt-ui-field-control {
+    padding-block: var(--rt-space-2);
+}
+
+/* Auswahlfeld traegt innen einen 28-px-Pfeilknopf: 6 px, damit es ebenfalls 44 px hoch ist */
+html:root .rt-ops-panel[data-ops-panel] button.rt-ui-field-control {
+    padding-block: 6px;
+}
+
+/* Mehrzeiliges Feld behaelt seine Hoehe (7rem) */
+html:root .rt-ops-panel[data-ops-panel] textarea.rt-ui-field-control {
+    min-height: 7rem;
+}
+
+/* Feldbezeichnung 12,48 px/700 -> 12 px/600 */
+html:root .rt-ops-panel[data-ops-panel] .rt-ui-field-label {
+    font-size: var(--rt-text-meta);
+    font-weight: 600;
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__help {
+    margin-top: var(--rt-space-2);
+    font-size: var(--rt-text-meta);
+}
+
+/* Knoepfe 7 px -> 12 px, Hoehe bleibt 44 px (jetzt ueber das Token) */
+html:root .rt-ops-panel[data-ops-panel] .rt-ui-button {
+    min-height: var(--rt-control-h);
+    border-radius: var(--rt-radius-md);
+}
+
+/* ---------------------------------------------------------------------
+ * 7 · Fuss
+ * ------------------------------------------------------------------- */
+@media (min-width: 601px) {
+    /* 14/24 px -> 12/24 px */
+    html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__footer {
+        padding: var(--rt-space-3) var(--rt-space-6);
+    }
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__footer {
+    gap: var(--rt-space-2) var(--rt-space-3);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-ops-panel__footer-note {
+    font-size: var(--rt-text-meta);
+}
+
+/* ---------------------------------------------------------------------
+ * 8 · Leistungsdetails: getoente Flaechen 10 px -> 12 px, Ladekachel 16 px -> 12 px
+ * ------------------------------------------------------------------- */
+html:root .rt-ops-panel[data-ops-panel] :is(
+    .rt-service-detail-workflow,
+    .rt-service-detail-summary__context > section,
+    .rt-service-detail-staffing__facts,
+    .rt-service-detail-day__date,
+    .rt-service-detail-loader__indicator
+) {
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-service-detail-staffing__profile {
+    border-radius: var(--rt-radius-sm);
+}
+
+html:root .rt-ops-panel[data-ops-panel] .rt-service-detail-links {
+    gap: var(--rt-space-2);
+}
+
+/* ---------------------------------------------------------------------
+ * 9 · Eingangs-Drawer (.rt-intake-drawer): eigener Kopf und eigene
+ *     Segment-Reiter bleiben. Nur Radien und – im normalen Fenster – die
+ *     Seitenraender (28 px -> 24 px wie die uebrigen Panels). Die dichten
+ *     Sonderlayouts fuer schmale und niedrige Fenster bleiben unberuehrt.
+ * ------------------------------------------------------------------- */
+html:root .rt-disposition-drawer .rt-intake-drawer__tabs.rt-ops-panel__tabs {
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-disposition-drawer .rt-intake-drawer :is(
+    .rt-intake-drawer__customer-avatar,
+    .rt-intake-visuals__calendar,
+    .rt-intake-visuals__clock,
+    .rt-intake-visuals__map
+) {
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-disposition-drawer .rt-intake-drawer .rt-intake-drawer__notice {
+    border-radius: var(--rt-radius-sm);
+}
+
+/* Felder 8 px -> 12 px, Knoepfe 8 px -> 12 px (wie im Panel) */
+html:root .rt-disposition-drawer .rt-intake-drawer .rt-ui-field-control,
+html:root .rt-disposition-drawer .rt-disposition-drawer__panel:has(.rt-intake-drawer) .rt-ui-button {
+    border-radius: var(--rt-radius-md);
+}
+
+@media (min-width: 640px) and (min-height: 661px) {
+    html:root .rt-disposition-drawer .rt-disposition-drawer__panel:has(.rt-intake-drawer) > :is(.rt-modal-header, .rt-modal-footer),
+    html:root .rt-disposition-drawer .rt-intake-drawer :is(.rt-intake-drawer__context, .rt-intake-drawer__body) {
+        padding-inline: var(--rt-space-6);
+    }
+
+    html:root .rt-disposition-drawer .rt-intake-drawer__tabs.rt-ops-panel__tabs {
+        margin-inline: var(--rt-space-6);
+    }
+
+    /* Knoepfe 40 px/13 px -> 44 px/14 px */
+    html:root .rt-disposition-drawer .rt-intake-drawer .rt-ui-button,
+    html:root .rt-disposition-drawer .rt-intake-drawer__footer .rt-ui-button {
+        min-height: var(--rt-control-h);
+        font-size: var(--rt-text-body);
+    }
+}
+
+/* ===== schichten ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · Bereich SCHICHTEN
+ * =====================================================================
+ * Seite /arbeitsplatz/ansicht/shifts (bzw. cases?view=shifts): Schichtplan mit den
+ * Ansichten Zeitleiste, Tabelle, Tagesuebersicht, Besetzung, Karte sowie der Kalender.
+ * Tokens und Umlenkungen der Modulvariablen stehen in basis.css.
+ *
+ * Grundsatz dieser Datei
+ *   - nur Rundung, Rahmen, Schatten, Abstand, Schrift, Kontrollhoehe, Fokus
+ *   - keine Geometrie der Raster (Zeitleiste, Monat, Woche), keine Reihenfolge, nichts ausgeblendet
+ *   - Radius-Rollen:  Karte/Flaeche/Kontrolle = --rt-radius-md (12 px)
+ *                     Segment in einer Kontrolle, Listenzeile, Chip = --rt-radius-sm (8 px)
+ *   - Schrift-Rollen: Wert/Titel 14 px / 600 · Nebentext 12 px · Kennzeichnung 11 px
+ *     (kleinste Schrift 11 px; 10 px und 10,5 px entfallen)
+ *
+ * Nicht in dieser Datei: generische Tabelle (.rt-table-*), Leistungstabelle (.rt-service-*),
+ * Statusmarke (.rt-ui-badge), Seitenkopf-Raster und das Seitenpanel (.rt-ops-panel).
+ */
+
+/* =====================================================================
+ * 1 · Kopfleiste (Zeitraum, Ansicht, Zoom, Filter, "Noch zu verteilen", Optionen)
+ *     Heute: 10 px aussen, 7 px innen, Gewichte 600/650/700/750 gemischt.
+ * ===================================================================== */
+html:root .rt-disposition-page :is(
+    .rt-shift-plan-control.rt-ui-button,
+    .rt-shift-plan-options-trigger.rt-ui-button,
+    .rt-shift-plan-create.rt-ui-button,
+    .rt-shift-plan-timeline-zoom,
+    .rt-calendar-period-group,
+    .rt-calendar-today,
+    .rt-calendar-open-toggle
+) {
+    border-radius: var(--rt-radius-md);
+}
+/* Zurueck- und Hilfe-Knopf derselben Kopfzeile ziehen mit (sonst 10 px neben 12 px). */
+html:root .rt-disposition-page > [data-page-header]:has(.rt-shift-plan-header-controls, .rt-shift-plan-header-action) :is([data-page-header-control], [data-page-info-button]) {
+    border-radius: var(--rt-radius-md);
+}
+/* Segmente innerhalb einer Kontrolle */
+html:root .rt-disposition-page :is(
+    .rt-shift-plan-timeline-zoom .rt-shift-plan-timeline-zoom__button,
+    .rt-calendar-step,
+    .rt-calendar-period-trigger,
+    .rt-shift-plan-distribution-count
+) {
+    border-radius: var(--rt-radius-sm);
+}
+/* Ein Gewicht fuer Beschriftungen in Kontrollen, eines fuer den Zeitraum (ersetzt den Seitentitel). */
+html:root .rt-disposition-page :is(
+    .rt-shift-plan-timeline-zoom .rt-shift-plan-timeline-zoom__button,
+    .rt-calendar-today,
+    .rt-shift-plan-control__label strong,
+    .rt-shift-plan-distribution-count > strong
+) {
+    font-weight: 600;
+}
+html:root .rt-disposition-page :is(.rt-shift-plan-period-trigger, .rt-calendar-header-controls) .rt-calendar-period {
+    font-weight: 700;
+    letter-spacing: -.01em;
+}
+html:root .rt-disposition-page .rt-calendar-capacity {
+    font-size: var(--rt-text-body);
+    font-weight: 600;
+}
+html:root .rt-disposition-page .rt-calendar-period-trigger small,
+html:root .rt-disposition-page .rt-shift-plan-period-trigger .rt-calendar-timezone {
+    font-size: var(--rt-text-eyebrow);
+}
+/* Zaehlermarken (Filter aktiv) */
+html:root .rt-disposition-page :is(.rt-calendar-filter-count, .rt-shift-filters__count, .rt-timeline-filter-count) {
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 600;
+}
+/* Sichtbarer Fokus fuer die Kalender-Knoepfe ohne eigene Regel */
+html:root .rt-disposition-page :is(.rt-calendar-step, .rt-calendar-period-trigger, .rt-calendar-today, .rt-calendar-open-toggle):focus-visible {
+    outline: 2px solid var(--rt-color-accent);
+    outline-offset: 2px;
+}
+
+/* Auswahlmenues der Kopfleiste (Ansicht, Optionen) – liegen ausserhalb der Seite im Body */
+html:root .rt-shift-plan-view-menu .rt-shift-plan-view-option {
+    border-radius: var(--rt-radius-sm);
+}
+html:root .rt-shift-plan-view-menu .rt-shift-plan-menu-heading {
+    font-size: var(--rt-text-eyebrow);
+}
+html:root .rt-shift-plan-view-menu .rt-shift-plan-view-option small {
+    font-size: var(--rt-text-eyebrow);
+}
+
+/* =====================================================================
+ * 2 · Filterzeile (Tabelle, Tagesuebersicht, Besetzung, Karte)
+ *     Heute: "Filter" 38 px / 8 px – in der Zeitleiste derselbe Knopf 44 px / 10 px.
+ * ===================================================================== */
+html:root .rt-disposition--shifts .rt-shift-filters > summary {
+    min-height: var(--rt-control-h);
+    padding-inline: var(--rt-space-3);
+    border-radius: var(--rt-radius-md);
+    color: var(--rt-color-text);
+}
+html:root .rt-disposition--shifts .rt-shift-filters > summary > i:first-child {
+    color: var(--rt-color-muted);
+}
+html:root .rt-disposition--shifts .rt-shift-filters__panel .rt-filter-field__label {
+    font-size: var(--rt-text-eyebrow);
+}
+/* Filterzeile -> Inhalt: 12 px wie Seitenkopf -> Inhalt (4 px Spaltenabstand + 8 px Rand).
+   !important: disposition-workspace.css setzt den Rand der Zeile selbst mit !important. */
+html:root .rt-disposition.rt-disposition--shifts .rt-shift-plan-split__main > .rt-table-toolbar {
+    margin-bottom: var(--rt-space-2) !important;
+}
+@media (min-width: 1024px) {
+    /* Aufklappflaeche nur am Desktop eine Karte; darunter steht sie rahmenlos in der Zeile. */
+    html:root .rt-disposition--shifts .rt-shift-filters__panel {
+        gap: var(--rt-gap-field);
+        padding: var(--rt-space-4);
+        border-radius: var(--rt-radius-md);
+    }
+}
+
+/* =====================================================================
+ * 3 · Gruppenkarten (Tagesuebersicht, Besetzung) und Schichtkarten
+ *     Heute: Karte 12 px, Kopf darin 10 px rundum, h2 20 px/650 (aus .rt-ops h2),
+ *            Kartenabstand 24 px, Schrift 10/11/12/13 px mit 600/650/700.
+ * ===================================================================== */
+html:root .rt-disposition--shifts .rt-disposition-panel {
+    border-radius: var(--rt-radius-md);
+    border-color: var(--rt-color-line);
+}
+/* Kartenkopf folgt der Kartenrundung statt eigener 10 px */
+html:root .rt-disposition--shifts .rt-disposition-panel > .rt-shift-plan-group {
+    padding: var(--rt-space-4) var(--rt-pad-card);
+    border-radius: calc(var(--rt-radius-md) - 1px) calc(var(--rt-radius-md) - 1px) 0 0;
+}
+html:root .rt-disposition--shifts .rt-shift-plan-group h2 {
+    font-size: var(--rt-text-card);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -.01em;
+}
+html:root .rt-disposition--shifts .rt-shift-plan-group > span {
+    font-size: var(--rt-text-meta);
+}
+/* Abstand Karte -> Karte: ein Wert (Abschnitt -> Abschnitt) */
+html:root .rt-disposition--shifts [data-shift-view] > .rt-disposition-panel + .rt-disposition-panel {
+    margin-top: var(--rt-gap-section);
+}
+html:root .rt-disposition--shifts .rt-disposition-board {
+    gap: var(--rt-gap-section);
+}
+
+/* Schichtkarte (x-operations.shift-card) */
+html:root .rt-disposition--shifts .rt-disposition-shift {
+    padding: var(--rt-pad-card);
+    border-bottom-color: var(--rt-color-line);
+}
+html:root .rt-disposition--shifts .rt-disposition-shift:last-child {
+    border-radius: 0 0 calc(var(--rt-radius-md) - 1px) calc(var(--rt-radius-md) - 1px);
+}
+html:root .rt-disposition--shifts :is(
+    .rt-disposition-shift__time strong,
+    .rt-disposition-shift__task > strong,
+    .rt-disposition-shift__staff > strong
+) {
+    font-size: var(--rt-text-body);
+    font-weight: 600;
+    line-height: 1.45;
+}
+html:root .rt-disposition--shifts .rt-disposition-shift :is(
+    .rt-disposition-shift__time > span,
+    .rt-disposition-record-meta,
+    .rt-disposition-warning
+) {
+    font-size: var(--rt-text-meta);
+    line-height: 1.5;
+}
+html:root .rt-disposition--shifts .rt-disposition-shift .rt-disposition-record-code {
+    font-size: var(--rt-text-eyebrow);
+}
+html:root .rt-disposition--shifts .rt-disposition-shift .rt-disposition-warning {
+    color: var(--rt-color-warning);
+}
+/* Hinweisflaeche "Zeitleiste nicht verfuegbar" = Karte */
+html:root .rt-disposition--shifts .rt-shift-plan-unavailable {
+    padding: var(--rt-space-4) var(--rt-pad-card);
+    border-radius: var(--rt-radius-md);
+    font-size: var(--rt-text-body);
+}
+
+/* =====================================================================
+ * 4 · Kartenansicht
+ *     Heute: Flaechen 18 px mit Schattenring, Zeilen 12 px, Titel 700,
+ *            Legenden- und Listenpunkte immer rot (Spezifitaetsfehler der App).
+ * ===================================================================== */
+html:root .rt-disposition--shifts .rt-shift-plan-map {
+    gap: var(--rt-gap-section);
+}
+html:root .rt-disposition--shifts :is(.rt-shift-plan-map__canvas, .rt-shift-plan-map__side) {
+    gap: var(--rt-space-4);
+    padding: var(--rt-pad-card);
+    border-radius: var(--rt-radius-md);
+    background: var(--rt-color-surface);
+    box-shadow: 0 0 0 1px var(--rt-color-line);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map__head h2 {
+    font-size: var(--rt-text-card);
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+html:root .rt-disposition--shifts :is(.rt-shift-plan-map__head p, .rt-shift-plan-map__empty, .rt-shift-plan-map__note) {
+    font-size: var(--rt-text-meta);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map__place {
+    padding: var(--rt-space-2) var(--rt-space-3);
+    border-radius: var(--rt-radius-sm);
+}
+/* Punkte in Legende und Ortsliste tragen die Farbe ihres Zustands (wie die Pins der Karte). */
+html:root .rt-disposition--shifts .rt-shift-plan-map .rt-germany-map__pin[data-tone="awaiting"]:not([data-pulse]) {
+    --pin-color: var(--rt-color-warning);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map .rt-germany-map__pin[data-tone="staffed"]:not([data-pulse]) {
+    --pin-color: var(--rt-color-success);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map :is(.rt-shift-plan-map__legend, .rt-shift-plan-map__place) i[data-tone="awaiting"] {
+    background: var(--rt-color-warning);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map :is(.rt-shift-plan-map__legend, .rt-shift-plan-map__place) i[data-tone="staffed"] {
+    background: var(--rt-color-success);
+}
+html:root .rt-disposition--shifts .rt-shift-plan-map :is(.rt-shift-plan-map__legend, .rt-shift-plan-map__place) i[data-tone="closed"] {
+    background: color-mix(in srgb, var(--rt-color-muted) 55%, transparent);
+}
+
+/* =====================================================================
+ * 5 · Seitenleiste "Noch zu verteilen"
+ *     Heute: 16 px neben der 12-px-Zeitleiste, Abstand 14 px, innen 7/8/9/10 px,
+ *            Schrift 10/11/13 px, Gruen und Blau als feste Werte.
+ * ===================================================================== */
+html:root .rt-disposition--shifts .rt-shift-plan-split {
+    gap: var(--rt-space-3);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution-side {
+    border-color: var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+    background: var(--rt-color-surface);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution--side .rt-shift-distribution__footer {
+    border-radius: 0 0 calc(var(--rt-radius-md) - 1px) calc(var(--rt-radius-md) - 1px);
+}
+/* Reiter-Schiene: aussen 10 px (8 + 2 px Innenrand), innen 8 px */
+html:root .rt-disposition--shifts .rt-shift-distribution--side .rt-shift-distribution__tabs {
+    border-radius: calc(var(--rt-radius-sm) + 2px);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution--side .rt-shift-distribution__tabs > button {
+    border-radius: var(--rt-radius-sm);
+    font-weight: 600;
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__close.rt-ui-button {
+    border-radius: var(--rt-radius-md);
+}
+html:root .rt-disposition--shifts :is(
+    .rt-shift-distribution__entry,
+    .rt-shift-distribution__when,
+    .rt-shift-distribution__error,
+    .rt-shift-distribution__status
+) {
+    border-radius: var(--rt-radius-sm);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__status span {
+    border-radius: calc(var(--rt-radius-sm) - 2px);
+    font-size: var(--rt-text-meta);
+    font-weight: 600;
+}
+/* Schrift: Titel 14/600, Nebentext 12, Kennzeichnung 11 */
+html:root .rt-disposition--shifts .rt-shift-distribution--side .rt-shift-distribution__text {
+    font-size: var(--rt-text-meta);
+}
+/* Der Titel bleibt bei 13 px: mit 14 px wuerde er in der 320-px-Leiste abgeschnitten. */
+html:root .rt-disposition--shifts .rt-shift-distribution--side .rt-shift-distribution__day-head {
+    font-size: var(--rt-text-meta);
+    font-weight: 600;
+}
+html:root .rt-disposition--shifts .rt-shift-distribution--side :is(
+    .rt-shift-distribution__when small,
+    .rt-shift-distribution__day-indicators,
+    .rt-shift-distribution__progress-text,
+    .rt-shift-distribution__tabs .rt-ops-panel__count,
+    .rt-shift-distribution__candidate-reason,
+    .rt-shift-distribution__assign-head,
+    .rt-shift-distribution__assign-foot,
+    .rt-shift-distribution__page
+) {
+    font-size: var(--rt-text-eyebrow);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution--side :is(.rt-shift-distribution__when b, .rt-shift-distribution__progress-text strong) {
+    font-size: var(--rt-text-meta);
+    font-weight: 600;
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__free {
+    font-weight: 600;
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__day-head em {
+    font-size: var(--rt-text-eyebrow);
+}
+/* Statusfarben aus den Tokens statt fester Werte */
+html:root .rt-disposition--shifts .rt-shift-distribution__meter > span {
+    background: var(--rt-color-success);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__day-indicators [data-status='requested'] {
+    color: var(--rt-color-warning);
+}
+html:root .rt-disposition--shifts .rt-shift-distribution__free[data-draft='true'] {
+    background: var(--rt-color-info-soft);
+    color: var(--rt-color-info);
+}
+/* Automatik-Ansicht derselben Leiste */
+html:root .rt-disposition--shifts .rt-shift-distribution__auto-head h3 {
+    font-size: var(--rt-text-body);
+    font-weight: 600;
+}
+html:root .rt-disposition--shifts .rt-distribution-auto__intro {
+    font-size: var(--rt-text-body);
+}
+html:root .rt-disposition--shifts :is(.rt-distribution-auto__period, .rt-distribution-auto__note, .rt-distribution-auto__summary > span, .rt-distribution-auto__rows > li, .rt-distribution-auto__remaining li) {
+    font-size: var(--rt-text-meta);
+}
+html:root .rt-disposition--shifts .rt-distribution-auto__summary strong {
+    font-weight: 600;
+}
+
+/* =====================================================================
+ * 6 · Zeitleiste – nur Rahmen und Marken, das Raster bleibt unberuehrt
+ * ===================================================================== */
+html:root .rt-shift-plan .rt-staff-timeline-layout > .rt-personnel-timeline {
+    border-color: var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+}
+html:root .rt-shift-plan .rt-personnel-timeline-name[data-focus-fit='eligible'] {
+    box-shadow: inset 3px 0 0 var(--rt-color-success);
+}
+
+/* =====================================================================
+ * 7 · Kalender (Monat, Woche, Tag/Agenda)
+ *     Heute: Monat 14 px + Schatten, Woche und Agenda 8 px, Eintraege 4 px,
+ *            Chips 7 px, "+n weitere" 6 px, Schrift 10 / 10,5 px, Gewichte bis 750.
+ * ===================================================================== */
+html:root .rt-disposition--calendar :is(.rt-calendar-month, .rt-calendar-week, .rt-calendar-agenda) {
+    border-color: var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+    box-shadow: none;
+}
+html:root .rt-disposition--calendar :is(.rt-calendar-chip, .rt-calendar-month-more) {
+    border-radius: var(--rt-radius-sm);
+}
+/* Schichteintrag: die App setzt Radius mit !important – deshalb hier ebenfalls. */
+html:root .rt-disposition--calendar :is(.rt-calendar-shift, .rt-calendar-month-shift) {
+    border-radius: var(--rt-radius-sm) !important;
+}
+html:root .rt-disposition--calendar .rt-calendar-weekday {
+    font-weight: 600;
+}
+html:root .rt-disposition--calendar :is(.rt-calendar-month-date, .rt-calendar-chip__time, .rt-calendar-month-more) {
+    font-weight: 600;
+}
+html:root .rt-disposition--calendar :is(.rt-calendar-day-open, .rt-calendar-day-total, .rt-calendar-chip__staff) {
+    font-size: var(--rt-text-eyebrow);
+    font-weight: 600;
+}
+html:root .rt-disposition--calendar :is(
+    .rt-calendar-week-date .rt-calendar-week-count,
+    .rt-calendar-shift-compact .rt-calendar-shift-order,
+    .rt-calendar-shift-compact .rt-calendar-shift-status > span
+) {
+    font-size: var(--rt-text-eyebrow);
+}
+html:root .rt-disposition--calendar .rt-calendar-shift-title {
+    font-weight: 600;
+}
+/* Sprung- und Filtermenue des Kalenders (im Body) */
+html:root .rt-calendar-filters .rt-calendar-filters__reset {
+    font-weight: 600;
+}
+
+/* ===== planung ===== */
+/*
+ * Grunddesign – Stilschicht "Optimiert" · Bereich PLANUNG
+ * =====================================================================
+ * Seiten:  /arbeitsplatz/ansicht/planning  (Ressourcen & Kapazitaet: Uebersicht,
+ *          Bedarf & Kapazitaet, Personalangebot, Planungswerkzeuge, Reisen & Partner)
+ *          /arbeitsplatz/ansicht/duty      (Leitstelle: Dienststand, Stoerungen,
+ *          Uebernahmen & Tausch, Ueberwachungsprofile)
+ * Tokens und Farb-Umlenkungen stehen in basis.css – hier nur Geometrie.
+ *
+ * Geltung: ausschliesslich innerhalb von
+ *   .rt-disposition-page [data-planning-workspace="planning" | "duty"]
+ * Die Schichtplanung ([data-planning-workspace="shifts"]) gehoert schichten.css,
+ * Dialoge und Seitenpanels (ausserhalb dieser Wurzel) gehoeren panel.css.
+ *
+ * Was hier angeglichen wird (Messwerte bei 1440 px, "Heute" -> "Optimiert"):
+ *   1 Karten          .ops-panel Radius 16 -> 12 px, Schatten 2-stufig -> 1 px, Kartenabstand 32 -> 20 px
+ *   2 Ueberschriften  Karten-h2 20/650 -> 18/600, Abschnitts-h2 ueber Tabellen 14 -> 16 px
+ *   3 Felder          Text/Auswahl/Zahl 53,6 -> 44 px hoch (Datum war schon 44), Radius 13,1 bzw. 10 -> 12 px
+ *   4 Schienen        Status-Schiene Radius 9 -> 12 px (wie die Ansichts-Schiene daneben)
+ *   5 Abstaende       Ueberschrift/Leiste -> Tabelle 36 bzw. 48 -> 20 px, Tabelle -> naechste Ueberschrift 20 -> 32 px
+ *     Blaetterleiste  20 px unter der Tabelle -> buendig als Tabellenfuss
+ *   6 Tabellenzeilen  Knoepfe in Zeilen 44 -> 36 px, Link-Knopf buendig zur Spaltenueberschrift
+ */
+
+/* =====================================================================
+ * 1 · Karten (.ops-panel, auch ueber x-ui.surface.card variant="ops")
+ * Gleiche Optik wie .rt-disposition-panel und der Tabellenrahmen: 12 px,
+ * 1 px Linie, kaum Schatten. Rahmenfarbe und Flaeche kommen ueber --ops-line
+ * und --ops-sheet bereits aus basis.css.
+ * ===================================================================== */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-panel {
+    border-radius: var(--rt-radius-md);
+    padding: var(--rt-pad-card);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+
+/* Im Stapel regelt gap den Abstand; die App addiert zusaetzlich 12 px Aussenabstand
+   (.ops-panel + .ops-panel), dadurch 32 px statt des Abschnittsabstands. */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]).ops-stack > .ops-panel + .ops-panel,
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .ops-panel + .ops-panel {
+    margin-top: 0;
+}
+
+/* =====================================================================
+ * 2 · Ueberschriften
+ * ===================================================================== */
+/* Abschnittstitel in Karten */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-panel h2 {
+    font-size: var(--rt-text-section);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+}
+
+/* Kompakte Abschnittskoepfe ueber Tabellen (x-ui.section-header size="base").
+   !important, weil die Legacy-Utility .text-base die Groesse mit !important setzt. */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) header.ops-toolbar > h2.text-base {
+    font-size: var(--rt-text-card) !important;
+    line-height: 1.5;
+}
+
+/* =====================================================================
+ * 3 · Felder: eine Kontrollhoehe, ein Radius
+ * Das Formsystem der App setzt 3.35rem (53,6 px) und .82rem; das Datumsfeld
+ * daneben hat 44 px und 10 px. Flaeche, Rahmenfarbe, Hover und Fokus der
+ * Felder bleiben unveraendert.
+ * ===================================================================== */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) :is(.rt-ui-field-control:not(textarea), .rt-ui-field-shell) {
+    min-height: var(--rt-control-h);
+    border-radius: var(--rt-radius-md);
+}
+
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) textarea.rt-ui-field-control {
+    border-radius: var(--rt-radius-md);
+}
+
+/* Auswahlfeld: das 28-px-Pfeilfeld plus 2 x 10 px Innenabstand ergaebe 50 px.
+   !important, weil die Legacy-Utility .py-2.5 den Innenabstand mit !important setzt. */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) [data-rt-custom-select] button.rt-ui-field-control {
+    padding-block: calc((var(--rt-control-h) - 30px) / 2) !important;
+}
+
+/* Zahlenfeld: das innere Eingabefeld bringt 2 x 10 px mit (.py-2.5 mit !important) */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .rt-ui-number-input > .rt-ui-number-input__field {
+    padding-block: var(--rt-space-2) !important;
+}
+
+/* Knopfzelle im Filterraster ("Aktualisieren"): Unterkante auf die Unterkante der Felder */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-form > .ops-actions:not(.ops-full) {
+    align-self: end;
+}
+
+/* Uhrzeit-Teil des Datum/Zeit-Felds (date-field.css: 10 px) */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .rt-date-time-field .rt-date-time-field__time.rt-ui-control {
+    border-radius: var(--rt-radius-md);
+}
+
+/* =====================================================================
+ * 4 · Schienen: Status-Schiene (Leitstelle) wie die Ansichts-Schiene
+ * ===================================================================== */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .rt-status-menu .rt-status-menu__group {
+    border-radius: var(--rt-radius-md);
+}
+
+/* =====================================================================
+ * 5 · Abstaende im Stapel: ein Abschnittsabstand
+ * Der Stapel (.ops-stack, gap 20 px) regelt den Abstand. Tabellenrahmen (mt-4)
+ * und Tabellenleiste (mb-3/sm:mb-4) addieren eigene Aussenabstaende, dadurch
+ * stand die Tabelle 36–48 px unter ihrer Ueberschrift, aber nur 20 px ueber der
+ * naechsten. !important, weil die Legacy-Utilities .mt-4/.mb-3 !important tragen.
+ * ===================================================================== */
+/* Der Stapelabstand kommt aus dem Token (App: 20 px, bis 600 px Breite 16 px – gleiche Werte). */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]).ops-stack,
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack {
+    gap: var(--rt-gap-section);
+}
+
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .rt-table-frame {
+    margin-top: 0 !important;
+}
+
+/* Blaetterleiste: ist als Tabellenfuss gestaltet (unten 12 px rund, Tabelle unten eckig),
+   stand im Stapel aber einen Abschnittsabstand (20 px) unter der Tabelle. Jetzt buendig
+   wie in den uebrigen Dispositionstabellen. !important, weil table-surface.css
+   margin-block-start mit !important setzt. */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .rt-table-frame + .rt-table-pagination,
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .rt-table-frame + :is(div, section):has(> .rt-table-pagination) {
+    margin-block-start: calc(-1 * var(--rt-gap-section)) !important;
+}
+
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .rt-table-toolbar {
+    margin-bottom: 0 !important;
+}
+
+/* Reisen & Partner liegt in einem space-y-4-Stapel statt in .ops-stack */
+html:root .rt-disposition-page [data-planning-workspace="planning"] > .space-y-4 > .rt-table-toolbar {
+    margin-bottom: 0 !important;
+}
+
+html:root .rt-disposition-page [data-planning-workspace="planning"] > .space-y-4 > .rt-table-frame {
+    margin-top: var(--rt-gap-section) !important;
+}
+
+/* Dort haelt die Legacy-Utility space-y-4 (!important) die Blaetterleiste 16 px von der Tabelle weg */
+html:root .rt-disposition-page [data-planning-workspace="planning"] > .space-y-4 > .rt-table-frame + .rt-table-pagination {
+    margin-block-start: 0 !important;
+}
+
+/* Eine Abschnittsueberschrift gehoert zur Tabelle darunter, nicht zur Tabelle davor */
+html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .ops-stack > .rt-table-frame ~ header.ops-toolbar {
+    margin-top: var(--rt-space-3);
+}
+
+/* =====================================================================
+ * 6 · Tabellenzeilen (ab Tabellenansicht, mobil bleiben 44 px Tippflaeche)
+ * ===================================================================== */
+@media (min-width: 768px) {
+    html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .rt-table-row .rt-ui-button {
+        min-height: var(--rt-control-h-sm);
+    }
+
+    /* Link-Knopf als Zeilentitel: buendig mit der Spaltenueberschrift */
+    html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-planning-workspace="duty"]) .rt-table-row .rt-ui-button.rt-ui-button-link {
+        padding-inline: 0 !important; /* Legacy-Utility .px-4 traegt !important */
+    }
+}

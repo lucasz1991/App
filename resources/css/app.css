@@ -58,6 +58,8 @@
 @import './employee-forms.css';
 @import './personal-time-review.css';
 @import './page-header.css';
+/* Grunddesign der Disposition: muss nach allen Modul-Stylesheets stehen. */
+@import './disposition-grunddesign.css';
 
 @tailwind base;
 @tailwind components;
