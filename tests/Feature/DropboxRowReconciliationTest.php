@@ -186,6 +186,59 @@ class DropboxRowReconciliationTest extends TestCase
         $this->assertFalse(DropboxConflict::where('state', 'open')->exists());
     }
 
+    public function test_an_active_personal_copy_of_a_disputed_master_cancellation_cannot_create_a_new_shift_in_a_later_chunk(): void
+    {
+        $dates = array_map(fn ($offset) => now()->setDate(2026, 9, 1)->addDays($offset)->toDateString(), range(0, 50));
+        $rows = array_map(fn ($date) => ['date' => $date], $dates);
+        $source = $this->source($this->workbook($rows));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $record = DropboxRecord::findOrFail(DropboxAppearance::where('source_id', $source->id)->where('slot', '2')->sole()->record_id);
+        $previous = app(DomainAdapter::class)->current($record);
+        $this->assertSame(51, Shift::count());
+        $this->connection->update(['settings' => [...$this->connection->settings, 'import_chunk_size' => 50]]);
+        DropboxIdentity::create(['connection_id' => $this->connection->id, 'alias' => 'ersatz', 'kind' => 'provider', 'details' => ['display_name' => 'Ersatz']]);
+        $rows[0] += ['employee' => 'Ersatz', 'cancellation' => 'Storno'];
+        $package = new WorkbookPackage($this->workbook($rows, withCopy: true));
+        $package->patch(['Personalblatt' => ['K2' => ['value' => '']]]);
+        $this->client->put(self::PATH, $package->bytes());
+
+        foreach ([1, 2] as $pass) {
+            $chunks = 0;
+            do {
+                $sync->sync($this->connection, $source->fresh());
+                $this->assertLessThan(5, ++$chunks);
+                $this->assertSame(51, Shift::count());
+            } while ($source->fresh()->progress);
+            $this->assertGreaterThan(1, $chunks);
+            $this->assertSame($previous, app(DomainAdapter::class)->current($record->fresh()));
+            $this->assertTrue(DropboxConflict::where('record_id', $record->id)->where('reason', 'business_rule')->where('state', 'open')->exists());
+            $review = DropboxConflict::where('reason', 'ambiguous_row')->where('state', 'open')->where('snapshot->sheet', 'Personalblatt')->where('snapshot->slot', '2')->sole();
+            $this->assertStringContainsString('Storno', $review->snapshot['messages']['sync'][0]);
+            $this->assertFalse(DropboxAppearance::where('source_id', $source->id)->where('sheet', 'Personalblatt')->where('slot', '2')->exists());
+        }
+    }
+
+    public function test_a_personal_row_with_a_distinct_explicit_service_id_is_independent_of_a_disputed_cancellation(): void
+    {
+        $source = $this->source($this->workbook([['service' => 'PS-1']]));
+        $sync = app(FileSynchronizer::class);
+        $sync->sync($this->connection, $source);
+        $original = DropboxRecord::where('domain', 'planning')->sole();
+        $previous = app(DomainAdapter::class)->current($original);
+        DropboxIdentity::create(['connection_id' => $this->connection->id, 'alias' => 'ersatz', 'kind' => 'provider', 'details' => ['display_name' => 'Ersatz']]);
+        $package = new WorkbookPackage($this->workbook([['service' => 'PS-1', 'employee' => 'Ersatz', 'cancellation' => 'Storno']], withCopy: true));
+        $package->patch(['Personalblatt' => ['K2' => ['value' => ''], 'O2' => ['value' => 'PS-2']]]);
+        $this->client->put(self::PATH, $package->bytes());
+        $sync->sync($this->connection, $source->fresh());
+        $this->assertSame($previous, app(DomainAdapter::class)->current($original->fresh()));
+        $copy = DropboxAppearance::where('sheet', 'Personalblatt')->sole();
+        $this->assertNotSame($original->id, $copy->record_id);
+        $this->assertSame('PS-2', $copy->last_excel['service_reference']);
+        $this->assertSame(2, Shift::count());
+        $this->assertTrue(DropboxConflict::where('record_id', $original->id)->where('state', 'open')->where('reason', 'business_rule')->exists());
+    }
+
     public function test_new_date_cannot_retarget_a_shift_while_the_old_row_is_edited_and_moved(): void
     {
         $source = $this->source($this->workbook([['date' => '2026-09-15', 'note' => 'Alt']]));

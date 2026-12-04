@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DropboxMode;
 use App\Enums\OrderStatus;
 use App\Enums\ShiftStatus;
+use App\Jobs\Dropbox\ProbeDropboxQueue;
 use App\Jobs\Dropbox\ProcessDropboxWork;
 use App\Livewire\Admin\DropboxSettings;
 use App\Models\Customer;
@@ -37,6 +38,7 @@ use App\Services\Dropbox\HistoricalImportCompletion;
 use App\Services\Dropbox\RecordExporter;
 use App\Services\Dropbox\RevisionUploader;
 use App\Services\Dropbox\SourceScanner;
+use App\Services\Dropbox\SyncHealth;
 use App\Services\Dropbox\TemplateService;
 use App\Services\Dropbox\ThreeWayMerge;
 use App\Services\Dropbox\WeekFileMatcher;
@@ -798,6 +800,64 @@ class DropboxSyncTest extends TestCase
         $this->assertNotNull($this->connection->fresh()->checked_at);
         $job->handle();
         $this->assertSame(1, $item->fresh()->attempts);
+    }
+
+    public function test_queue_heartbeat_uses_the_delivered_lane_at_start_and_finish_and_expires_without_activity(): void
+    {
+        $health = app(SyncHealth::class);
+        $manual = (new ProcessDropboxWork(0))->onQueue('dropbox-import');
+        $manual->handle();
+        (new ProbeDropboxQueue('dropbox-events'))->handle();
+        $this->assertSame(array_fill_keys(SyncHealth::QUEUES, false), $health->read()['workers']);
+
+        $redis = \Mockery::mock(\Illuminate\Queue\RedisQueue::class);
+        $envelope = fn ($connection, $queue) => new \Illuminate\Queue\Jobs\RedisJob($this->app, $redis, '{}', '{}', $connection, $queue);
+        $connection = config('dropbox.queue_connection');
+        foreach ([$envelope('other', 'dropbox-import'), $envelope($connection, 'default'), new \Illuminate\Queue\Jobs\SyncJob($this->app, '{}', $connection, 'dropbox-import')] as $job) {
+            $manual->setJob($job)->handle();
+        }
+        $this->assertSame(array_fill_keys(SyncHealth::QUEUES, false), $health->read()['workers']);
+
+        $item = app(WorkLedger::class)->enqueue($this->connection, 'scan', 'scan', [], 0);
+        $this->mock(SourceScanner::class)->shouldReceive('scan')->once()->andReturnUsing(function () use ($health) {
+            $this->assertSame(['dropbox-events' => false, 'dropbox-import' => true, 'dropbox-export' => false], $health->read()['workers']);
+            $this->travel(4)->minutes();
+            $this->assertFalse($health->read()['workers']['dropbox-import']);
+        });
+        (new ProcessDropboxWork($item->id))->onQueue('dropbox-export')->setJob($envelope($connection, 'dropbox-import'))->handle();
+        $this->assertSame(1, $item->fresh()->completed);
+        $this->assertTrue($health->read()['workers']['dropbox-import']);
+        $this->assertFalse($health->read()['workers']['dropbox-export']);
+        $this->travel(4)->minutes();
+        $this->assertFalse($health->read()['workers']['dropbox-import']);
+        (new ProbeDropboxQueue('dropbox-events'))->setJob($envelope($connection, 'dropbox-events'))->handle();
+        $this->assertTrue($health->read()['workers']['dropbox-events']);
+    }
+
+    public function test_unavailable_optional_heartbeat_write_never_blocks_a_work_item(): void
+    {
+        $cache = new class extends \Illuminate\Cache\ArrayStore
+        {
+            public int $heartbeatAttempts = 0;
+
+            public function put($key, $value, $seconds)
+            {
+                if (str_starts_with($key, 'dropbox-heartbeat:')) {
+                    $this->heartbeatAttempts++;
+                    throw new \RuntimeException('heartbeat_write_failed');
+                }
+
+                return parent::put($key, $value, $seconds);
+            }
+        };
+        \Illuminate\Support\Facades\Cache::extend('failing_heartbeat', fn () => \Illuminate\Support\Facades\Cache::repository($cache));
+        config(['cache.stores.failing_heartbeat' => ['driver' => 'failing_heartbeat'], 'dropbox.lock_store' => 'failing_heartbeat']);
+        $item = app(WorkLedger::class)->enqueue($this->connection, 'scan', 'scan', [], 0);
+        $job = new \Illuminate\Queue\Jobs\RedisJob($this->app, \Mockery::mock(\Illuminate\Queue\RedisQueue::class), '{}', '{}', config('dropbox.queue_connection'), 'dropbox-events');
+        (new ProcessDropboxWork($item->id))->setJob($job)->handle();
+        $this->assertSame(2, $cache->heartbeatAttempts);
+        $this->assertSame(1, $item->fresh()->completed);
+        $this->assertNull($item->fresh()->error_code);
     }
 
     public function test_dispatcher_does_not_redispatch_an_active_worker_lease(): void

@@ -2,14 +2,15 @@
 
 namespace App\Jobs\Dropbox;
 
+use App\Services\Dropbox\SyncHealth;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Queue\InteractsWithQueue;
 
 class ProbeDropboxQueue implements ShouldQueue
 {
-    use Dispatchable, Queueable;
+    use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $timeout = 10;
 
@@ -17,6 +18,6 @@ class ProbeDropboxQueue implements ShouldQueue
 
     public function handle(): void
     {
-        Cache::store(config('dropbox.lock_store'))->put('dropbox-heartbeat:'.$this->queueName, now()->timestamp, 300);
+        app(SyncHealth::class)->heartbeat($this->job);
     }
 }

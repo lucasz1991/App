@@ -3,6 +3,8 @@
 namespace App\Services\Dropbox;
 
 use App\Jobs\Dropbox\ProbeDropboxQueue;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Cache;
 
 class SyncHealth
@@ -13,6 +15,21 @@ class SyncHealth
     {
         foreach (self::QUEUES as $queue) {
             ProbeDropboxQueue::dispatch($queue)->onConnection(config('dropbox.queue_connection'))->onQueue($queue);
+        }
+    }
+
+    public function heartbeat(?Job $job): void
+    {
+        if (! $job || $job instanceof SyncJob) {
+            return;
+        }
+        try {
+            $queue = $job->getQueue();
+            if ($job->getConnectionName() === config('dropbox.queue_connection') && in_array($queue, self::QUEUES, true)) {
+                Cache::store(config('dropbox.lock_store'))->put('dropbox-heartbeat:'.$queue, now()->timestamp, 300);
+            }
+        } catch (\Throwable) {
+            // A health indicator must never interrupt the operation being observed.
         }
     }
 

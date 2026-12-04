@@ -13,6 +13,7 @@ use App\Services\Dropbox\RecordExporter;
 use App\Services\Dropbox\SourceScanner;
 use App\Services\Dropbox\SourceSyncReport;
 use App\Services\Dropbox\SyncGuard;
+use App\Services\Dropbox\SyncHealth;
 use App\Services\Dropbox\WorkLedger;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,6 +35,17 @@ class ProcessDropboxWork implements ShouldQueue
     public function __construct(public int $workId) {}
 
     public function handle(): void
+    {
+        $health = app(SyncHealth::class);
+        $health->heartbeat($this->job);
+        try {
+            $this->runWork();
+        } finally {
+            $health->heartbeat($this->job);
+        }
+    }
+
+    private function runWork(): void
     {
         $lock = Cache::store(config('dropbox.lock_store'))->lock('dropbox-work:'.$this->workId, 330);
         if (! $lock->get()) {
