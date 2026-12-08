@@ -416,6 +416,31 @@
                                 <button type="button" wire:click="returnDevice" @disabled(!$activeAssignment) class="mt-2 min-h-10 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 text-sm font-semibold text-amber-800 disabled:opacity-40 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">Rückgabe ins Lager erfassen</button>
                             @endcan
                         </div>
+                        @php
+                            $ownershipIsCorporate = $selectedDevice->ownership === 'corporate';
+                            $ownershipFromOutlook = isset(($selectedDevice->metadata ?? [])['outlook_app_identity_id']);
+                        @endphp
+                        <div class="rounded-xl border border-rt-border p-4 dark:border-rt-dark-border" data-device-ownership>
+                            <div class="flex items-center justify-between gap-3">
+                                <h3 class="font-semibold text-rt-text dark:text-rt-dark-text">Eigentum</h3>
+                                <span class="rounded-md bg-rt-surface-muted px-2 py-0.5 text-xs font-semibold text-rt-text dark:bg-rt-dark-surface-muted dark:text-rt-dark-text">{{ $ownershipIsCorporate ? 'Firmengerät' : 'Privat / BYOD' }}</span>
+                            </div>
+                            <p class="mt-2 text-sm leading-6 text-rt-muted dark:text-rt-dark-muted">Nur Firmengeräte erhalten automatisch Programme, Office-Vertrauen, verbindliche Dateien und die Fernwartung. Der Microsoft-Abgleich legt neue PCs oft als privat an.</p>
+                            @can('devices.manage')
+                                @if($ownershipFromOutlook)
+                                    <p class="mt-2 text-xs leading-5 text-rt-muted dark:text-rt-dark-muted">Dieser Eintrag stammt aus der Outlook-Selbsteinrichtung und ist kein Inventargerät. Das Eigentum lässt sich hier nicht ändern.</p>
+                                @else
+                                    <div class="mt-3"><x-ui.forms.textarea id="device-ownership-reason" wire:model="ownershipReason" rows="2" maxlength="500" placeholder="Begründung, z. B. „Von der Firma gekauft, steht im Anlagenverzeichnis“" aria-label="Begründung für die Änderung des Eigentums" /></div>
+                                    @error('ownershipReason')<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
+                                    @error('ownership')<p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
+                                    <button type="button" wire:click="changeOwnership('{{ $ownershipIsCorporate ? 'byod' : 'corporate' }}')"
+                                        wire:confirm="{{ $ownershipIsCorporate ? 'Dieses Gerät künftig als Privatgerät führen? Automatische Installation, Office-Vertrauen und Fernwartung enden für dieses Gerät.' : 'Dieses Gerät künftig als Firmengerät führen? Danach gelten die Rechte für Firmengeräte.' }}"
+                                        wire:loading.attr="disabled" wire:target="changeOwnership"
+                                        class="mt-2 min-h-10 w-full rounded-xl border border-rt-border px-3 text-sm font-semibold text-rt-text hover:bg-rt-surface-muted disabled:opacity-40 dark:border-rt-dark-border dark:text-rt-dark-text dark:hover:bg-rt-dark-surface-muted">{{ $ownershipIsCorporate ? 'Als Privatgerät führen' : 'Als Firmengerät führen' }}</button>
+                                    <p class="mt-2 text-xs leading-5 text-rt-muted dark:text-rt-dark-muted">Die Änderung wird mit Begründung protokolliert.</p>
+                                @endif
+                            @endcan
+                        </div>
                         <div class="rounded-xl border border-rt-border p-4 text-sm dark:border-rt-dark-border"><p
                             class="font-semibold text-rt-text dark:text-rt-dark-text">Standortschutz</p><p
                             class="mt-2 leading-6 text-rt-muted dark:text-rt-dark-muted">Angezeigt wird der deklarierte Arbeits-/Lagerstandort. Eine permanente Live-Ortung ist nicht Voraussetzung und wird nicht aus der Mitarbeiter-App abgeleitet.</p></div>

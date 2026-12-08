@@ -95,6 +95,45 @@
 }
 .rt-multi-toggle__label--compact { display: none; }
 
+/* Zähler am Knopf: zeigt offene Vorgänge einer Ansicht, ohne dass man sie öffnen muss. */
+.rt-multi-toggle .rt-multi-toggle__button.rt-ui-button[data-toggle-count] {
+    position: relative;
+    overflow: visible;
+}
+
+.rt-multi-toggle__count {
+    position: absolute;
+    top: -5px;
+    inset-inline-end: -5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border: 2px solid var(--rt-shell-panel);
+    border-radius: 999px;
+    color: #fff;
+    background: var(--rt-red, #e4002b);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+/* Auf dem aktiven (roten) Knopf kehrt sich der Zähler um, damit er lesbar bleibt. */
+.rt-multi-toggle__button[aria-pressed='true'] .rt-multi-toggle__count,
+.rt-multi-toggle__button[aria-current='page'] .rt-multi-toggle__count {
+    color: var(--rt-red, #e4002b);
+    background: #fff;
+}
+
+.rt-multi-toggle[data-toggle-labels] .rt-multi-toggle__count {
+    position: static;
+    border: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .rt-multi-toggle .rt-multi-toggle__button.rt-ui-button {
         transition: none;

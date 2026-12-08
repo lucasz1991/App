@@ -141,6 +141,8 @@ Route::prefix('device-client/v1')->name('api.device-client.')->group(function ()
         ->whereUuid('session')->middleware('throttle:12,1')->name('remote-sessions.answer');
     Route::get('/files/{document}/{version}', [DeviceDesktopClientController::class, 'file'])
         ->where('document', '[a-z0-9][a-z0-9-]{0,190}')->whereNumber('version')->middleware('throttle:device-desktop-client')->name('files.show');
+    Route::get('/support-agent/{sha256}', [DeviceDesktopClientController::class, 'supportAgent'])
+        ->where('sha256', '[a-f0-9]{64}')->middleware('throttle:device-desktop-client')->name('support-agent.show');
     Route::post('/enroll', [DeviceDesktopClientController::class, 'enroll'])
         ->middleware('throttle:6,1')->name('enroll');
     Route::post('/outlook-setup', [DeviceDesktopClientController::class, 'outlookSetup'])

@@ -26,7 +26,7 @@
                         <ol class="mt-3 space-y-1 text-sm text-rt-text dark:text-rt-dark-text">
                             <li><span class="font-semibold">1.</span> Installer herunterladen und starten.</li>
                             <li><span class="font-semibold">2.</span> Den Einmalcode der IT in der App eintragen (die IT gibt ihn persönlich weiter).</li>
-                            <li><span class="font-semibold">3.</span> In Outlook unter „RailTime-Einstellungen“ „Diesen PC koppeln“ wählen.</li>
+                            <li><span class="font-semibold">3.</span> Outlook erkennt die App danach auf diesem PC. Zeigt Outlook unter „Einstellungen“ noch „Diesen PC koppeln“, dort einmal bestätigen.</li>
                         </ol>
                         @if($desktopClients->isNotEmpty())
                             <ul class="mt-3 flex flex-wrap gap-2 text-xs">
@@ -81,6 +81,8 @@
                         <livewire:devices.workplace-consent :device-id="$device->public_id" :key="'workplace-'.$device->public_id" />
                         @if($latestEnrollment)
                             <span class="inline-flex min-h-10 items-center justify-center rounded-xl border border-rt-border px-3 text-xs font-semibold text-rt-text dark:border-rt-dark-border dark:text-rt-dark-text">Einrichtung: {{ str_replace('_',' ',$latestEnrollment->status->value) }}</span>
+                        @elseif($desktopClients->contains('device_id', $device->id))
+                            <span class="inline-flex min-h-10 items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300" data-my-device-app-connected>RailTime-App verbunden</span>
                         @else
                             <span class="inline-flex min-h-10 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">Einladung folgt durch IT</span>
                         @endif

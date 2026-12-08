@@ -533,6 +533,7 @@
                 <x-operations.panel.tabs :tabs="$formTabs" label="Bereiche des Schichtformulars" :id-prefix="$formIdPrefix" />
 
                 <div class="rt-ops-panel__body" data-shift-form-body>
+                    <p class="rt-ui-required-hint" data-required-hint><span aria-hidden="true">*</span> Pflichtfeld</p>
                     @if($firstErrorTab)
                         {{-- Bei jedem neuen Fehlerbild neu eingefügt: Alpine führt x-init aus und
                              wechselt zum ersten Reiter, der ein fehlerhaftes Feld enthält. --}}
@@ -553,19 +554,19 @@
                         <x-operations.panel.group title="Auftrag & Tätigkeit">
                             <div class="rt-ops-panel__fields">
                                 <div class="rt-ops-panel__field--wide">
-                                    <x-ui.forms.label for="shift-order" value="Auftrag" />
+                                    <x-ui.forms.label for="shift-order" value="Auftrag" required />
                                     <x-ui.forms.select id="shift-order" wire:model="orderId" search-model="orderSearch" class="mt-1" placeholder="Auftrag auswählen">
                                         @foreach($orders as $order)<option value="{{ $order->id }}">{{ $order->order_number }} · {{ $order->title }}</option>@endforeach
                                     </x-ui.forms.select>
                                     @error('orderId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <x-ui.forms.label for="shift-title" value="Schichttitel" />
+                                    <x-ui.forms.label for="shift-title" value="Schichttitel" required />
                                     <x-ui.forms.input id="shift-title" wire:model="title" class="mt-1" />
                                     @error('title') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <x-ui.forms.label for="shift-role" value="Rolle / Funktion" />
+                                    <x-ui.forms.label for="shift-role" value="Rolle / Funktion" required />
                                     <x-ui.forms.input id="shift-role" wire:model="roleName" class="mt-1" placeholder="z. B. Triebfahrzeugführer" />
                                     @error('roleName') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>
@@ -574,12 +575,12 @@
                         <x-operations.panel.group title="Umfang & Status">
                             <div class="rt-ops-panel__fields">
                                 <div>
-                                    <x-ui.forms.label for="shift-required-staff" value="Benötigte Mitarbeitende" />
+                                    <x-ui.forms.label for="shift-required-staff" value="Benötigte Mitarbeitende" required />
                                     <div class="mt-1"><x-ui.forms.number-input id="shift-required-staff" min="1" max="999" :nullable="false" wire:model="requiredStaff" /></div>
                                     @error('requiredStaff') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <x-ui.forms.label for="shift-status" value="Schichtstatus" />
+                                    <x-ui.forms.label for="shift-status" value="Schichtstatus" required />
                                     <x-ui.forms.select id="shift-status" wire:model="status" class="mt-1">
                                         @foreach($statusOptions as $option)<option value="{{ $option['value'] }}">{{ $option['label'] }}</option>@endforeach
                                     </x-ui.forms.select>
@@ -599,12 +600,12 @@
                         <x-operations.panel.group title="Zeitfenster" :meta="$timezone">
                             <div class="rt-ops-panel__fields">
                                 <div>
-                                    <x-ui.forms.label for="shift-start" value="Beginn" />
+                                    <x-ui.forms.label for="shift-start" value="Beginn" required />
                                     <x-ui.forms.date-time-field id="shift-start" wire:model="startsAt" :aria-label="'Beginn ('.$timezone.')'" class="mt-1" required />
                                     @error('startsAt') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <x-ui.forms.label for="shift-end" value="Ende" />
+                                    <x-ui.forms.label for="shift-end" value="Ende" required />
                                     <x-ui.forms.date-time-field id="shift-end" wire:model="endsAt" :aria-label="'Ende ('.$timezone.')'" class="mt-1" required />
                                     @error('endsAt') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                                 </div>

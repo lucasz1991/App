@@ -11,7 +11,7 @@
     }
 @endphp
 <div @class(['min-w-0 space-y-1.5', 'ops-full' => $wide])>
-    <x-ui.forms.label :for="$fieldId" :value="$label" />
+    <x-ui.forms.label :for="$fieldId" :value="$label" :required="! in_array($attributes->get('required', false), [false, null, 'false'], true)" />
     @if($type === 'select')
         <x-ui.forms.select :id="$fieldId" :aria-label="$label" :search-model="$searchModel" {{ $attributes }}>{{ $slot }}</x-ui.forms.select>
     @elseif($type === 'textarea')

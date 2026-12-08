@@ -154,6 +154,9 @@ class DeviceManagement extends Component
 
     public string $returnLocation = '';
 
+    /** Begründung für die Änderung des Eigentums (Firmengerät / Privat). */
+    public string $ownershipReason = '';
+
     public string $enrollmentProvider = '';
 
     public string $enrollmentMode = 'agent';
@@ -403,6 +406,7 @@ class DeviceManagement extends Component
         $device = Device::query()->where('public_id', $publicId)->firstOrFail();
         $this->selectedDevicePublicId = $device->public_id;
         $this->returnLocation = (string) $device->declared_location;
+        $this->ownershipReason = '';
         $this->assignmentUserId = $device->activeAssignment()->value('user_id');
         $this->setCompatibleProviderDefaults($device);
         $this->resetValidation();
@@ -457,6 +461,31 @@ class DeviceManagement extends Component
         );
         $this->assignmentUserId = null;
         $this->dispatch('swal:toast', type: 'success', text: 'Gerät ist wieder im virtuellen Lager.');
+    }
+
+    public function changeOwnership(string $ownership, DeviceInventoryService $inventory): void
+    {
+        Gate::authorize('devices.manage');
+        // Livewire trägt Fehlermeldungen über Anfragen hinweg mit; ohne Zurücksetzen bliebe die alte stehen.
+        $this->resetErrorBag(['ownershipReason', 'ownership']);
+        try {
+            $result = $inventory->changeOwnership($this->selectedDeviceOrFail(), $ownership, $this->ownershipReason, auth()->user());
+        } catch (ValidationException $exception) {
+            $messages = [];
+            foreach ($exception->errors() as $field => $fieldMessages) {
+                $messages[$field === 'reason' ? 'ownershipReason' : 'ownership'] = $fieldMessages;
+            }
+
+            throw ValidationException::withMessages($messages);
+        }
+        $this->ownershipReason = '';
+        $text = $result['device']->ownership === 'corporate'
+            ? 'Das Gerät wird jetzt als Firmengerät geführt.'
+            : 'Das Gerät wird jetzt als Privatgerät geführt.';
+        if ($result['workplace_needs_confirmation']) {
+            $text .= ' Das Arbeitsplatzprofil passt nicht mehr zum Eigentum: bitte neu wählen und vom Mitarbeiter bestätigen lassen.';
+        }
+        $this->dispatch('swal:toast', type: 'success', text: $text);
     }
 
     public function confirmHandover(DeviceInventoryService $inventory): void

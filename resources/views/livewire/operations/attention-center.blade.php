@@ -22,6 +22,13 @@
         <x-ui.navigation.status-menu label="Dienststand filtern" action="setDutyFilter"
             :options="['all' => 'Alle Dienste', 'overdue' => 'Überfällige Meldungen']" :value="$dutyFilter"
             :icons="['all' => 'fa-clipboard-list', 'overdue' => 'fa-clock']" :counts="$dutyCounts" />
+        {{-- Die Tafel lädt sich selbst nach. Solange ein Formular offen ist, pausiert das, damit keine Eingabe verloren geht.
+             Der Schlüssel wechselt mit dem Zustand, damit Livewire das Nachladen sicher an- und abschaltet. --}}
+        <p class="ops-muted text-xs" data-duty-refresh wire:key="duty-refresh-{{ $formOpen ? 'pause' : 'live' }}" @if(!$formOpen) wire:poll.visible.30s @endif>
+            <i class="far fa-sync-alt" aria-hidden="true"></i>
+            Stand {{ now()->setTimezone(config('operations.display_timezone', 'Europe/Berlin'))->format('H:i') }} Uhr ·
+            {{ $formOpen ? 'Aktualisierung pausiert, solange ein Formular offen ist' : 'aktualisiert sich alle 30 Sekunden' }}
+        </p>
     @endif
     <x-tables.toolbar :title="$tab === 'board' ? 'Dienststand filtern' : 'Arbeitsliste durchsuchen'" :id="'attention-filters-'.$this->getId()">
         <x-slot:search><x-ui.forms.search wire:model.live.debounce.300ms="search" :placeholder="$tab === 'board' ? 'Mitarbeiter oder Dienst suchen' : 'Arbeitsliste durchsuchen'" /></x-slot:search>

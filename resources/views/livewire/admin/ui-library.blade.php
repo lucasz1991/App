@@ -139,7 +139,7 @@
                                         </div>
                                     </div>
                                     <div class="rt-uilib__sample">
-                                        <p class="rt-uilib__sample-title"><code>x-ui.buttons.multi-toggle</code> Umschalter mit Symbolen · show-labels</p>
+                                        <p class="rt-uilib__sample-title"><code>x-ui.buttons.multi-toggle</code> Umschalter mit Symbolen · show-labels · Zähler über <code>count</code></p>
                                         <div class="rt-uilib__row rt-uilib__row--scroll">
                                             <x-ui.buttons.multi-toggle
                                                 label="Ansicht wählen"
@@ -148,7 +148,7 @@
                                                 :show-labels="true"
                                                 :options="[
                                                     ['value' => 'liste', 'label' => 'Liste', 'icon' => 'fa-list'],
-                                                    ['value' => 'kalender', 'label' => 'Kalender', 'icon' => 'fa-calendar-alt'],
+                                                    ['value' => 'kalender', 'label' => 'Kalender', 'icon' => 'fa-calendar-alt', 'count' => 3, 'countLabel' => 'offen'],
                                                     ['value' => 'karte', 'label' => 'Karte', 'icon' => 'fa-map'],
                                                 ]"
                                             />

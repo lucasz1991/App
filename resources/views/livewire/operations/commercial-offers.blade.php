@@ -44,7 +44,7 @@
             </div>
             <dl class="ops-meta">
                 @foreach($selected->snapshot['positions'] ?? [] as $row)
-                    <div><dt>{{ $row['title'] }}</dt><dd class="tabular-nums">{{ number_format($row['quantity_milli'] / 1000, 3, ',', '.') }} {{ $row['unit'] }} × {{ number_format($row['unit_price_cents'] / 100, 2, ',', '.') }} €
+                    <div><dt>{{ $row['title'] }}</dt><dd class="tabular-nums">{{ rtrim(rtrim(number_format($row['quantity_milli'] / 1000, 3, ',', '.'), '0'), ',') }} {{ $row['unit'] }} × {{ number_format($row['unit_price_cents'] / 100, 2, ',', '.') }} €
                         @if(!$row['included']) · ohne Summe @endif
                     </dd></div>
                     @if($row['starts_at'] ?? null)<div><dt>Leistungszeitraum</dt><dd>{{ \Carbon\CarbonImmutable::parse($row['starts_at'])->setTimezone($row['timezone'])->format('d.m.Y H:i') }} – {{ \Carbon\CarbonImmutable::parse($row['ends_at'])->setTimezone($row['timezone'])->format('d.m.Y H:i') }}</dd></div>@endif

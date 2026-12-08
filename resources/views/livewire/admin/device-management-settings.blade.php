@@ -1,6 +1,7 @@
 @php
     $mode = (string) ($deployment['mode'] ?? 'subdomain');
     $commandsEnabled = (bool) ($runtime['production_commands_enabled'] ?? false);
+    $desktopCommandsEnabled = (bool) ($runtime['desktop_client_commands_enabled'] ?? false);
     $providerIcons = [
         'openuem' => 'fad fa-laptop',
         'meshcentral' => 'fad fa-headset',
@@ -600,6 +601,49 @@
                 </x-ui.buttons.button-basic>
             </div>
             <x-ui.forms.input-error for="runtime.production_commands_enabled" class="mx-4 mb-4 sm:mx-6 sm:mb-6" />
+        </section>
+
+        <section class="mt-3 overflow-hidden rounded-2xl bg-rt-surface shadow-rt-sm ring-1 ring-rt-border/70 dark:bg-rt-dark-surface dark:ring-rt-dark-border/70" data-desktop-client-switch>
+            <div class="flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+                <div class="flex min-w-0 items-start gap-3">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rt-accent-soft/60 text-rt-accent ring-1 ring-rt-accent/20 dark:bg-rt-dark-accent-soft/30 dark:text-rt-dark-accent">
+                        <i class="fad fa-desktop fa-lg" aria-hidden="true"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-semibold text-rt-text dark:text-rt-dark-text">
+                                {{ __('device_management.desktop_switch.title') }}
+                            </h3>
+                            <span class="rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $desktopCommandsEnabled ? 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/25' : 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25' }}">
+                                {{ $desktopCommandsEnabled ? __('device_management.desktop_switch.enabled') : __('device_management.desktop_switch.blocked') }}
+                            </span>
+                        </div>
+                        <p class="mt-1 max-w-3xl text-sm leading-6 text-rt-muted dark:text-rt-dark-muted">
+                            {{ __('device_management.desktop_switch.description') }}
+                        </p>
+                    </div>
+                </div>
+                <x-ui.buttons.button-basic
+                    type="button"
+                    wire:click="setDesktopClientCommandsEnabled({{ $desktopCommandsEnabled ? 'false' : 'true' }})"
+                    wire:confirm="{{ $desktopCommandsEnabled
+                        ? __('device_management.desktop_switch.confirm_block')
+                        : __('device_management.desktop_switch.confirm_enable') }}"
+                    wire:loading.attr="disabled"
+                    wire:target="setDesktopClientCommandsEnabled"
+                    :mode="$desktopCommandsEnabled ? 'secondary' : 'danger'"
+                    class="min-h-11 w-full shrink-0 lg:w-auto"
+                >
+                    <i class="fad {{ $desktopCommandsEnabled ? 'fa-lock' : 'fa-unlock-alt' }}" aria-hidden="true"></i>
+                    <span wire:loading.remove wire:target="setDesktopClientCommandsEnabled">
+                        {{ $desktopCommandsEnabled
+                            ? __('device_management.desktop_switch.block')
+                            : __('device_management.desktop_switch.enable') }}
+                    </span>
+                    <span wire:loading wire:target="setDesktopClientCommandsEnabled">{{ __('app.loading') }}</span>
+                </x-ui.buttons.button-basic>
+            </div>
+            <x-ui.forms.input-error for="runtime.desktop_client_commands_enabled" class="mx-4 mb-4 sm:mx-6 sm:mb-6" />
         </section>
     </x-admin.settings-accordion-section>
 </div>

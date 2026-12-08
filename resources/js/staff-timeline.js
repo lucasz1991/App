@@ -455,7 +455,7 @@ export function staffTimeline() {
             if (!axis) return [];
             const state = this.windowNavigationState();
             const attention = this.windowDayAttention;
-            const key = `${axis.from}:${axis.until}:${loaded?.from}:${loaded?.until}:${this.timelineElement.dataset.timelineFocusDate || ''}:${state.attentionRevision || 0}`;
+            const key = `${axis.from}:${axis.until}:${loaded?.from}:${loaded?.until}:${this.timelineElement.dataset.timelineFocusDate || ''}:${state.attentionRevision || 0}:${this.timelineElement.dataset.timelineToday || ''}`;
             if (state.scaffoldKey === key) return state.scaffoldDays;
             const start = timelineCivilDay(axis.from);
             const end = timelineCivilDay(axis.until);
@@ -469,7 +469,7 @@ export function staffTimeline() {
                 const label = TIMELINE_DAY_LABEL.format(value);
                 const pending = loadedFrom === null || loadedUntil === null || day < loadedFrom || day > loadedUntil;
                 const dayAttention = pending ? null : attention[date] || null;
-                return { date, label, weekend: [0, 6].includes(value.getUTCDay()), pending,
+                return { date, label, weekend: [0, 6].includes(value.getUTCDay()), pending, today: date === this.timelineElement.dataset.timelineToday,
                     focus: date === this.timelineElement.dataset.timelineFocusDate, attention: dayAttention,
                     attentionLabel: timelineDayAttentionLabel(label, dayAttention) };
             });

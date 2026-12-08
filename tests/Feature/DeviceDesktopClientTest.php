@@ -317,7 +317,7 @@ class DeviceDesktopClientTest extends TestCase
     public function test_livewire_admin_page_pairs_selects_and_saves_policy_without_background_writes(): void
     {
         $page = Livewire::actingAs($this->admin)->test(DeviceDesktopClients::class)
-            ->assertSee('Desktopclients')->assertSee('Auftragsausgabe sicher blockiert')
+            ->assertSee('Desktopclients')->assertSee('Aufträge an die RailTime-App sind gesperrt')
             ->set('devicePublicId', $this->device->public_id)->set('endpointConfirmed', true)
             ->call('issuePairing')->assertHasNoErrors();
         $this->assertStringStartsWith('rtep_', $page->get('pairingToken'));
@@ -490,7 +490,7 @@ class DeviceDesktopClientTest extends TestCase
     {
         // Isolated SQLite test state only; production activation guards are NOT bypassed in app code.
         Setting::setValue(DeviceManagementSettings::GROUP, DeviceManagementSettings::KEY,
-            ['runtime' => ['production_commands_enabled' => $enabled]]);
+            ['runtime' => ['production_commands_enabled' => $enabled, 'desktop_client_commands_enabled' => $enabled]]);
     }
 
     private function invalid(callable $action, ?string $key = null): void

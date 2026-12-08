@@ -25,6 +25,8 @@ return [
         ],
         'runtime' => [
             'production_commands_enabled' => false,
+            // Aufträge an die RailTime-App; eigener Schalter ohne Connector-Abhängigkeit.
+            'desktop_client_commands_enabled' => false,
             'enrollment_ttl_minutes' => 1440,
             'max_sync_age_hours' => 24,
             'artifact_max_kilobytes' => 102400,

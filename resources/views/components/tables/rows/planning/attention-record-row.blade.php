@@ -15,7 +15,8 @@
 @elseif($cell === 'preference'){{ \App\Services\Operations\OperationsReminderService::KINDS[$item->kind] ?? $item->kind }}
 @elseif($cell === 'quiet'){{ $item->lead_minutes }} min<div class="ops-muted">{{ $item->quiet_from ? $item->quiet_from.' – '.$item->quiet_until : '—' }}</div>
 @elseif($cell === 'work_item')<strong>{{ $item->title }}</strong><div class="ops-muted">{{ $item->kind }}@if(filled($item->subject)) · {{ $item->subject }}@endif</div>
-@elseif($cell === 'due'){{ $item->due_at ? $item->due_at->setTimezone($zone)->format('d.m. H:i') : '—' }}<div class="ops-muted">{{ \App\Support\Operations\OperationsNavigation::status($item->status) }}</div>
+@elseif($cell === 'due'){{ $item->due_at ? $item->due_at->setTimezone($zone)->format('d.m. H:i') : '—' }}<div class="mt-1"><x-operations.status :value="$item->status"
+        :tone="match((string) $item->status) { 'overdue','escalated' => 'red', 'pending','review','needs_review','requested','returned','submitted' => 'amber', 'open' => 'blue', 'approved','confirmed','accepted','done' => 'green', default => 'slate' }" /></div>
 @elseif($cell === 'actions')
     @if($tab === 'board' && in_array($item->state, \App\Services\Operations\OperationsDutyMonitorService::OVERDUE_STATES, true))
         @if($caseNumber = $pageCases->get($item->monitor_case_key))

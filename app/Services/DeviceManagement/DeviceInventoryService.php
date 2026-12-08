@@ -11,10 +11,13 @@ use App\Models\Device;
 use App\Models\DeviceAccountAssignment;
 use App\Models\DeviceAssignment;
 use App\Models\DeviceEnrollment;
+use App\Models\DeviceWorkplace;
 use App\Models\User;
+use App\Services\DeviceManagement\Desktop\DeviceDesktopService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -103,6 +106,76 @@ class DeviceInventoryService
         $this->readiness->refresh($device, $actor);
 
         return $device->fresh();
+    }
+
+    /**
+     * Eigentum richtigstellen (Firmengerät / Privat). Die Angabe entscheidet, was die RailTime-App
+     * darf; deshalb nur mit Begründung und Protokoll. Der Microsoft-Abgleich setzt das Eigentum
+     * nur beim Anlegen und überschreibt diese Entscheidung nicht.
+     *
+     * @return array{device: Device, previous: string, cancelled_commands: int, workplace_needs_confirmation: bool}
+     *
+     * @throws AuthorizationException
+     */
+    public function changeOwnership(Device $device, string $ownership, string $reason, User $actor): array
+    {
+        Gate::forUser($actor)->authorize('devices.manage');
+
+        $data = validator(['ownership' => $ownership, 'reason' => trim($reason)], [
+            'ownership' => ['required', Rule::in(['corporate', 'byod'])],
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ], [
+            'ownership.*' => 'Bitte Firmengerät oder Privatgerät wählen.',
+            'reason.required' => 'Bitte kurz begründen, warum das Eigentum geändert wird.',
+            'reason.min' => 'Die Begründung braucht mindestens 10 Zeichen.',
+            'reason.max' => 'Die Begründung darf höchstens 500 Zeichen lang sein.',
+        ])->validate();
+
+        $result = DB::transaction(function () use ($device, $data, $actor): array {
+            $locked = Device::query()->lockForUpdate()->findOrFail($device->id);
+            if (isset(($locked->metadata ?? [])['outlook_app_identity_id'])) {
+                throw ValidationException::withMessages([
+                    'ownership' => 'Dieser Eintrag stammt aus der Outlook-Selbsteinrichtung und ist kein Inventargerät. Bitte das richtige Gerät aus dem Inventar zuweisen.',
+                ]);
+            }
+            $previous = (string) $locked->ownership;
+            if ($previous === $data['ownership']) {
+                throw ValidationException::withMessages(['ownership' => 'Das Gerät wird bereits so geführt.']);
+            }
+
+            // Vorgemerkte Aufträge wurden unter dem alten Eigentum freigegeben.
+            $cancelled = $this->commands->cancelPendingCommandsForAssignmentChange($locked, $actor);
+            $locked->forceFill(['ownership' => $data['ownership'], 'updated_by' => $actor->id])->save();
+
+            $workplaceStale = false;
+            try {
+                $workplaceStale = Schema::hasTable('device_workplaces') && DeviceWorkplace::query()
+                    ->where('device_id', $locked->id)->whereNull('revoked_at')
+                    ->where('ownership', '!=', $data['ownership'])->exists();
+            } catch (\Throwable) {
+                $workplaceStale = false;
+            }
+
+            return ['previous' => $previous, 'cancelled_commands' => $cancelled, 'workplace_needs_confirmation' => $workplaceStale];
+        });
+
+        activity('device-management')
+            ->causedBy($actor)
+            ->performedOn($device)
+            ->withProperties([
+                'device_public_id' => $device->public_id,
+                'from' => $result['previous'],
+                'to' => $data['ownership'],
+                'reason' => $data['reason'],
+                'cancelled_command_count' => $result['cancelled_commands'],
+                'workplace_needs_confirmation' => $result['workplace_needs_confirmation'],
+            ])
+            ->log('device_ownership_changed');
+
+        $fresh = $device->fresh();
+        $this->readiness->refresh($fresh, $actor);
+
+        return ['device' => $fresh->fresh()] + $result;
     }
 
     /** @throws AuthorizationException */
@@ -320,8 +393,11 @@ class DeviceInventoryService
         }
 
         $cancelledCommands = $this->commands->cancelPendingCommandsForAssignmentChange($device, $actor);
+        // Der Zugang der RailTime-App gehört zur bisherigen Zuweisung. Bleibt er aktiv, sperrt er
+        // den Einmalcode für den nächsten Mitarbeiter und der alte PC-Zugang lebt weiter.
+        $revokedDesktopClients = app(DeviceDesktopService::class)->revokeForAssignmentChange($device, $actor);
 
-        if ($revokedEnrollments->isNotEmpty() || $retiredProfiles->isNotEmpty() || $cancelledCommands > 0) {
+        if ($revokedEnrollments->isNotEmpty() || $retiredProfiles->isNotEmpty() || $cancelledCommands > 0 || $revokedDesktopClients > 0) {
             activity('device-management')
                 ->causedBy($actor)
                 ->performedOn($device)
@@ -330,6 +406,7 @@ class DeviceInventoryService
                     'revoked_enrollment_count' => $revokedEnrollments->count(),
                     'retired_profile_count' => $retiredProfiles->count(),
                     'cancelled_command_count' => $cancelledCommands,
+                    'revoked_desktop_client_count' => $revokedDesktopClients,
                 ])
                 ->log('device_assignment_context_retired');
         }

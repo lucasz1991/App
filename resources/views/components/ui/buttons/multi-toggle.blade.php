@@ -26,6 +26,9 @@
         $optionValue = (string) $option['value'];
         if (in_array($optionValue, $seenValues, true)) continue;
         $seenValues[] = $optionValue;
+        // Optionaler Zähler am Knopf (z. B. offene Vorgänge). Null und Negatives zeigen nichts.
+        $optionCount = is_int($option['count'] ?? null) && $option['count'] > 0 ? $option['count'] : null;
+        $countLabel = is_string($option['countLabel'] ?? null) ? trim($option['countLabel']) : '';
         $normalizedOptions[] = [
             'value' => $optionValue,
             'label' => trim($option['label']),
@@ -33,6 +36,8 @@
             'icon' => $option['icon'],
             'href' => $navigate && is_string($option['href'] ?? null) ? $option['href'] : null,
             'disabled' => $isDisabled || filter_var($option['disabled'] ?? false, FILTER_VALIDATE_BOOL),
+            'count' => $optionCount,
+            'spoken' => $optionCount === null ? trim($option['label']) : trim($option['label']).' · '.$optionCount.($countLabel !== '' ? ' '.$countLabel : ''),
         ];
     }
     $enabledOptions = collect($normalizedOptions)->reject(fn ($option) => $option['disabled']);
@@ -150,12 +155,13 @@
                 'class' => 'rt-multi-toggle__button',
                 'data-multi-toggle-option' => '',
                 'data-toggle-value' => $option['value'],
-                'data-tooltip-text' => $option['label'],
-                'aria-label' => $option['label'],
+                'data-tooltip-text' => $option['spoken'],
+                'aria-label' => $option['spoken'],
                 'aria-pressed' => $selectedValue === $option['value'] ? 'true' : 'false',
                 'tabindex' => !$option['disabled'] && $option['value'] === $tabValue ? '0' : '-1',
-                'title' => $option['label'],
+                'title' => $option['spoken'],
             ];
+            if ($option['count'] !== null) $buttonAttributes['data-toggle-count'] = (string) $option['count'];
             if ($id) $buttonAttributes['wire:key'] = $id.'-'.substr(hash('sha256', $option['value']), 0, 16);
             if ($option['disabled']) {
                 $buttonAttributes += ['disabled' => true, 'aria-disabled' => 'true'];
@@ -192,6 +198,9 @@
             <span @class([$showLabels ? 'rt-multi-toggle__label' : 'sr-only', 'rt-multi-toggle__label--full' => $showLabels && $option['compactLabel']])>{{ $option['label'] }}</span>
             @if($showLabels && $option['compactLabel'])
                 <span class="rt-multi-toggle__label rt-multi-toggle__label--compact" aria-hidden="true">{{ $option['compactLabel'] }}</span>
+            @endif
+            @if($option['count'] !== null)
+                <span class="rt-multi-toggle__count" aria-hidden="true">{{ $option['count'] > 99 ? '99+' : $option['count'] }}</span>
             @endif
         </x-ui.buttons.button-basic>
     @endforeach

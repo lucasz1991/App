@@ -66,7 +66,7 @@ class OutlookDesktopPairingTest extends TestCase
             'email' => 'own@company.test', 'lifecycle_status' => 'active']);
         $this->device = $this->windowsDevice('Pilot Windows', $this->employee);
         $this->clients = app(DeviceDesktopService::class);
-        Setting::setValue(DeviceManagementSettings::GROUP, DeviceManagementSettings::KEY, ['runtime' => ['production_commands_enabled' => false]]);
+        Setting::setValue(DeviceManagementSettings::GROUP, DeviceManagementSettings::KEY, ['runtime' => ['production_commands_enabled' => false, 'desktop_client_commands_enabled' => false]]);
     }
 
     public function test_config_names_the_optional_endpoints_and_status_says_none_without_app(): void

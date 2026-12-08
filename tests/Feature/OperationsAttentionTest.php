@@ -267,6 +267,33 @@ class OperationsAttentionTest extends TestCase
         Livewire::actingAs($this->manager)->test(AttentionCenter::class, ['mode' => 'monitor'])->assertSee('QA Dienst')->call('setTab', 'profiles')->assertSee('QA Toleranz')->call('edit')->assertSet('formOpen', true);
     }
 
+    public function test_work_list_titles_are_readable_and_never_internal_keys(): void
+    {
+        \App\Models\AbsenceRequest::create(['user_id' => $this->employee->id, 'kind' => 'vacation', 'status' => 'pending', 'starts_at' => '2027-06-01T00:00', 'ends_at' => '2027-06-05T00:00', 'timezone' => 'Europe/Berlin']);
+        \App\Models\AbsenceRequest::create(['user_id' => $this->other->id, 'kind' => 'unavailable', 'status' => 'pending', 'starts_at' => '2027-06-08T00:00', 'ends_at' => '2027-06-09T00:00', 'timezone' => 'Europe/Berlin']);
+        $type = \App\Models\QualificationType::create(['name' => 'Bremsprobenberechtigung', 'is_active' => true]);
+        \App\Models\EmployeeQualification::create(['user_id' => $this->employee->id, 'qualification_type_id' => $type->id, 'valid_from' => '2027-01-01', 'valid_until' => '2028-01-01', 'status' => 'pending']);
+
+        $titles = app(UnifiedOperationsInboxService::class)->items($this->manager)->pluck('title');
+        $this->assertContains('Urlaub', $titles);
+        $this->assertContains('Nicht verfügbar', $titles);
+        $this->assertContains('Bremsprobenberechtigung', $titles);
+        foreach (['vacation', 'unavailable', 'pending'] as $key) {
+            $this->assertNotContains($key, $titles, 'Interner Schlüssel als Titel: '.$key);
+        }
+        // Der Status steht als Marke in der Fälligkeitsspalte, nicht als grauer Text.
+        Livewire::actingAs($this->manager)->test(AttentionCenter::class)->assertSee('Urlaub')->assertSee('Bremsprobenberechtigung')->assertSeeHtml('data-state="pending"');
+    }
+
+    public function test_duty_board_refreshes_itself_and_shows_when_it_was_last_loaded(): void
+    {
+        $this->assignment();
+        Livewire::actingAs($this->manager)->test(AttentionCenter::class, ['mode' => 'monitor'])
+            ->assertSeeHtml('wire:poll.visible.30s')->assertSee('Stand 10:00 Uhr')->assertSee('aktualisiert sich alle 30 Sekunden');
+        // Die Arbeitsliste lädt nicht von selbst nach.
+        Livewire::actingAs($this->manager)->test(AttentionCenter::class)->assertDontSeeHtml('wire:poll');
+    }
+
     public function test_personal_and_manager_work_lists_do_not_cross_private_rows(): void
     {
         $this->assignment();

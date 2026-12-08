@@ -13,6 +13,7 @@ use App\Models\DeviceDesktopEnrollment;
 use App\Models\DeviceDesktopJob;
 use App\Models\DeviceWorkplace;
 use App\Models\EmployeeIdentityAccount;
+use App\Models\SupportRemoteSession;
 use App\Models\User;
 use App\Services\DeviceManagement\DeviceManagementSettings;
 use App\Services\DeviceManagement\DeviceReadinessService;
@@ -31,7 +32,7 @@ final class DeviceDesktopService
 
     public const PACKAGE_PATTERN = '/\A[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+\z/';
 
-    public const POLICY_KEYS = ['allow_camera', 'allow_location', 'allow_notifications', 'allow_software_install', 'kiosk_enabled', 'auto_install', 'allow_office_trust'];
+    public const POLICY_KEYS = ['allow_camera', 'allow_location', 'allow_notifications', 'allow_software_install', 'kiosk_enabled', 'auto_install', 'allow_office_trust', DeviceSupportAgentService::POLICY];
 
     /** Excel-Ordner des Benutzers als vertrauenswürdig einrichten oder wieder entfernen. */
     public const OFFICE_TRUST = 'office_trust';
@@ -59,7 +60,8 @@ final class DeviceDesktopService
     public function defaults(): array
     {
         return ['allow_camera' => false, 'allow_location' => false, 'allow_notifications' => true,
-            'allow_software_install' => false, 'kiosk_enabled' => false, 'auto_install' => false, 'allow_office_trust' => false];
+            'allow_software_install' => false, 'kiosk_enabled' => false, 'auto_install' => false, 'allow_office_trust' => false,
+            DeviceSupportAgentService::POLICY => false];
     }
 
     /** Returns the one-time enrollment secret only to the issuing administrator. */
@@ -187,8 +189,14 @@ final class DeviceDesktopService
         $data = Validator::make($input, [
             'client_version' => ['required', 'string', 'regex:'.self::VERSION_PATTERN],
             'capabilities' => ['sometimes', 'array', 'max:8'],
-            'capabilities.*' => ['string', 'in:winget_install,notification,'.DeviceSoftwareService::CAPABILITY.','.self::OFFICE_TRUST.','.DeviceTrustService::CAPABILITY.','.DeviceFileSyncService::CAPABILITY.','.RemoteSupportService::CAPABILITY, 'distinct'],
-            'report' => ['sometimes', 'array:software_runner,software,trust,files'],
+            'capabilities.*' => ['string', 'in:winget_install,notification,'.DeviceSoftwareService::CAPABILITY.','.self::OFFICE_TRUST.','.DeviceTrustService::CAPABILITY.','.DeviceFileSyncService::CAPABILITY.','.RemoteSupportService::CAPABILITY.','.DeviceSupportAgentService::CAPABILITY, 'distinct'],
+            'report' => ['sometimes', 'array:software_runner,software,trust,files,'.DeviceSupportAgentService::CAPABILITY],
+            // Fernwartungs-Agent: vorhanden, vom Mitarbeiter abgelehnt oder fehlgeschlagen; Kennung nur zur Verknüpfung.
+            'report.support_agent' => ['sometimes', 'array:state,running,sha256,node_id'],
+            'report.support_agent.state' => ['required_with:report.support_agent', 'in:absent,installed,declined,failed'],
+            'report.support_agent.running' => ['sometimes', 'boolean'],
+            'report.support_agent.sha256' => ['sometimes', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
+            'report.support_agent.node_id' => ['sometimes', 'string', 'regex:'.DeviceSupportAgentService::NODE_ID_PATTERN],
             'report.software_runner' => ['sometimes', 'in:available,unavailable,unknown'],
             'report.software' => ['sometimes', 'array', 'max:'.DeviceSoftwareService::MAX_PACKAGES],
             'report.software.*' => ['array:package_id,installed,version'],
@@ -232,7 +240,7 @@ final class DeviceDesktopService
             if (Schema::hasTable('device_workplaces') && DeviceWorkplace::query()->where('device_id', $device->id)->exists()) {
                 $response['setup_ready'] = $response['setup_ready'] && app(DeviceReadinessService::class)->isReady($device);
             }
-            if (! $this->settings->productionCommandsEnabled(fresh: true)) {
+            if (! $this->settings->desktopClientCommandsEnabled(fresh: true)) {
                 return $response;
             }
             $capabilities = $data['capabilities'] ?? [];
@@ -246,6 +254,11 @@ final class DeviceDesktopService
             $fileSync = app(DeviceFileSyncService::class);
             if ($response['policy']['allow_office_trust'] && in_array(DeviceFileSyncService::CAPABILITY, $capabilities, true) && $fileSync->ready()) {
                 $response['files'] = $fileSync->plan($device, $client->assignment->user, $response['policy'])->all();
+            }
+            // Fernwartungs-Agent des eigenen MeshCentral: einrichten oder zurücknehmen. Ohne offenen
+            // Schalter (siehe oben) sagt der Server nichts und die App lässt alles, wie es ist.
+            if (in_array(DeviceSupportAgentService::CAPABILITY, $capabilities, true)) {
+                $response['support_agent'] = app(DeviceSupportAgentService::class)->plan($device, $response['policy']);
             }
             // Fernwartung: offene Anfrage (der Mitarbeiter entscheidet am PC) und laufende Sitzung.
             if (in_array(RemoteSupportService::CAPABILITY, $capabilities, true) && ($remote = app(RemoteSupportService::class)->forClient($client)) !== []) {
@@ -340,8 +353,8 @@ final class DeviceDesktopService
         $this->authorize($actor, 'devices.manage');
         $rules = array_fill_keys(self::POLICY_KEYS, ['required', 'boolean']);
         // Policies stored before the software directory existed do not carry this key.
-        $rules['auto_install'] = $rules['allow_office_trust'] = ['sometimes', 'boolean'];
-        $policy = Validator::make($input, $rules)->validate() + ['auto_install' => false, 'allow_office_trust' => false];
+        $rules['auto_install'] = $rules['allow_office_trust'] = $rules[DeviceSupportAgentService::POLICY] = ['sometimes', 'boolean'];
+        $policy = Validator::make($input, $rules)->validate() + ['auto_install' => false, 'allow_office_trust' => false, DeviceSupportAgentService::POLICY => false];
         foreach ($policy as &$value) {
             $value = (bool) $value;
         }
@@ -356,6 +369,14 @@ final class DeviceDesktopService
                 $this->authorize($actor, 'devices.commands.execute');
                 if ($device->ownership !== 'corporate') {
                     throw ValidationException::withMessages(['allow_office_trust' => 'Das Office-Vertrauen lässt sich nur auf Firmengeräten einrichten.']);
+                }
+            }
+            // Der Fernwartungs-Agent ist ein Windows-Dienst: Auftragsrecht und Supportrecht, nur Firmengeräte.
+            if ($policy[DeviceSupportAgentService::POLICY]) {
+                $this->authorize($actor, 'devices.commands.execute');
+                $this->authorize($actor, 'devices.support');
+                if ($device->ownership !== 'corporate') {
+                    throw ValidationException::withMessages([DeviceSupportAgentService::POLICY => 'Die Fernwartung lässt sich nur auf Firmengeräten einrichten.']);
                 }
             }
             // Installing without a local question is a decision for company
@@ -426,6 +447,44 @@ final class DeviceDesktopService
         }, 3);
     }
 
+    /**
+     * Rückgabe ins Lager oder Zuweisung an einen anderen Mitarbeiter: Der Zugang der RailTime-App
+     * gehört zur bisherigen Zuweisung und endet mit ihr. Läuft in der Transaktion des Aufrufers,
+     * der Gerät und Zuweisung bereits gesperrt und die Berechtigung geprüft hat.
+     */
+    public function revokeForAssignmentChange(Device $device, User $actor): int
+    {
+        try {
+            if (! Schema::hasTable('device_desktop_clients')) {
+                return 0;
+            }
+        } catch (\Throwable) {
+            return 0;
+        }
+        $clients = DeviceDesktopClient::query()->where('device_id', $device->getKey())
+            ->where('status', '!=', 'revoked')->lockForUpdate()->get();
+        foreach ($clients as $client) {
+            $client->forceFill(['status' => 'revoked', 'token_hash' => null, 'revoked_at' => now()])->save();
+            DeviceDesktopEnrollment::query()->where('client_id', $client->id)->whereNull('claimed_at')->update(['revoked_at' => now()]);
+            $client->jobs()->whereIn('status', ['queued', 'offered'])->update(['status' => 'cancelled', 'completed_at' => now()]);
+            $this->audit($client, $actor, 'revoked', ['reason' => 'assignment-changed']);
+        }
+        try {
+            $sessions = Schema::hasTable('support_remote_sessions');
+        } catch (\Throwable) {
+            $sessions = false;
+        }
+        if ($sessions) {
+            // Eine Zustimmung zur Fernwartung gilt nur für den Mitarbeiter, der sie gegeben hat.
+            SupportRemoteSession::query()->where('device_id', $device->getKey())->where('status', 'requested')
+                ->update(['status' => 'cancelled', 'ended_at' => now()]);
+            SupportRemoteSession::query()->where('device_id', $device->getKey())->where('status', 'consented')
+                ->update(['status' => 'ended', 'ended_at' => now()]);
+        }
+
+        return $clients->count();
+    }
+
     private function response(DeviceDesktopClient $client, Device $device): array
     {
         if ($this->outlookAppOnly($device)) {
@@ -438,10 +497,12 @@ final class DeviceDesktopService
         foreach (self::POLICY_KEYS as $key) {
             $policy[$key] = ($client->policy[$key] ?? false) === true;
         }
-        $policy['allow_software_install'] = $policy['allow_software_install'] && $this->settings->productionCommandsEnabled(fresh: true);
+        $policy['allow_software_install'] = $policy['allow_software_install'] && $this->settings->desktopClientCommandsEnabled(fresh: true);
         $policy['auto_install'] = $policy['auto_install'] && $policy['allow_software_install'] && $device->ownership === 'corporate';
         $policy['allow_office_trust'] = $policy['allow_office_trust'] && $device->ownership === 'corporate'
-            && $this->settings->productionCommandsEnabled(fresh: true);
+            && $this->settings->desktopClientCommandsEnabled(fresh: true);
+        $policy[DeviceSupportAgentService::POLICY] = $policy[DeviceSupportAgentService::POLICY] && $device->ownership === 'corporate'
+            && $this->settings->desktopClientCommandsEnabled(fresh: true);
         $policy['revision'] = $client->policy_revision;
         $policy['kiosk_url'] = 'https://app.rail-time.de';
 
@@ -453,10 +514,11 @@ final class DeviceDesktopService
             'features' => array_merge(app(DeviceSoftwareService::class)->ready() ? [DeviceSoftwareService::CAPABILITY] : [], [self::OFFICE_TRUST],
                 app(DeviceTrustService::class)->ready() ? [DeviceTrustService::CAPABILITY] : [],
                 app(DeviceFileSyncService::class)->ready() ? [DeviceFileSyncService::CAPABILITY] : [],
-                app(RemoteSupportService::class)->ready() ? [RemoteSupportService::CAPABILITY] : [])];
+                app(RemoteSupportService::class)->ready() ? [RemoteSupportService::CAPABILITY] : [],
+                [DeviceSupportAgentService::CAPABILITY])];
     }
 
-    /** Wirksame Richtlinie wie im Abgleich (globaler Schalter, Eigentum). */
+    /** Wirksame Richtlinie wie im Abgleich (Schalter für die RailTime-App, Eigentum). */
     public function effectivePolicy(DeviceDesktopClient $client, Device $device): array
     {
         return $this->response($client, $device)['policy'];

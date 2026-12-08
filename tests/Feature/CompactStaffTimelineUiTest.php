@@ -531,4 +531,50 @@ class CompactStaffTimelineUiTest extends TestCase
         $topbar = file_get_contents(resource_path('views/layouts/topbar.blade.php'));
         $this->assertDoesNotMatchRegularExpression('/class="vertical-menu-btn[^"\r\n]*lg:hidden/', $topbar);
     }
+
+    public function test_today_column_is_labelled_and_tinted_in_browser_and_server_markup(): void
+    {
+        $view = $this->staffTimelineMarkup();
+        $rows = file_get_contents(resource_path('views/livewire/operations/partials/staff-timeline-rows.blade.php'));
+        $script = file_get_contents(resource_path('js/staff-timeline.js'));
+        $css = file_get_contents(resource_path('css/operations-planning.css'));
+
+        // Erkennbar ohne Farbe: das Wort „Heute“ steht im Spaltenkopf, in beiden Darstellungswegen.
+        $this->assertStringContainsString('data-timeline-today="{{ $timelineToday }}"', $view);
+        $this->assertStringContainsString('<span class="rt-timeline-today-badge" x-cloak x-show="day.today">Heute</span>', $view);
+        $this->assertStringContainsString('@if($day->toDateString() === $timelineToday)<span class="rt-timeline-today-badge">Heute</span>@endif', $view);
+        $this->assertStringContainsString("x-bind:aria-current=\"day.today ? 'date' : null\"", $view);
+        $this->assertSame(2, substr_count($view, "x-bind:data-today=\"day.today ? 'true' : 'false'\""));
+        $this->assertStringContainsString('today: date === this.timelineElement.dataset.timelineToday', $script);
+        $this->assertStringContainsString("\${this.timelineElement.dataset.timelineToday || ''}`", $script);
+
+        // Einzeln nachgeladene Zeilen kennen den Rahmen nicht und bestimmen den Tag selbst.
+        $this->assertStringContainsString('$timelineToday ??= now($zone)->toDateString();', $rows);
+        $this->assertStringContainsString('@if($cell[\'date\']->toDateString() === $timelineToday) data-today="true" @endif', $rows);
+
+        $this->assertStringContainsString('background-color: var(--timeline-today-surface)', $this->cssDeclarationsFor($css, ".rt-personnel-timeline-day[data-today='true'], .rt-timeline-scaffold-day[data-today='true']"));
+        $this->assertStringContainsString('background: var(--timeline-today-color)', $this->cssDeclarationsFor($css, '.rt-timeline-today-badge'));
+    }
+
+    public function test_legend_names_every_colour_used_in_the_timeline(): void
+    {
+        $view = $this->staffTimelineMarkup();
+        $css = file_get_contents(resource_path('css/operations-planning.css'));
+
+        $this->assertStringContainsString('<ul class="rt-timeline-legend" aria-label="Legende der Zeitleiste" data-timeline-legend>', $view);
+        foreach ([
+            'data-state="requested"' => 'Angefragt', 'data-state="confirmed"' => 'Bestätigt', 'data-state="in_progress"' => 'Läuft',
+            'data-state="completed"' => 'Abgeschlossen', 'data-kind="absence"' => 'Abwesenheit', 'data-kind="proposal"' => 'Vorschlag', 'data-kind="today"' => 'Heute',
+        ] as $marker => $label) {
+            $this->assertStringContainsString('<li class="rt-timeline-legend__item" '.$marker.'><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>'.$label.'</li>', $view);
+        }
+
+        // Die Legende bezieht ihre Farben aus denselben Regeln wie die Balken – keine zweite Farbliste.
+        foreach (['confirmed', 'requested', 'in_progress', 'completed'] as $state) {
+            $this->assertStringContainsString(':is(.rt-personnel-timeline-event, .rt-personnel-timeline-detail, .rt-timeline-legend__item)[data-state="'.$state.'"]', $css);
+        }
+        $this->assertStringNotContainsString(':is(.rt-personnel-timeline-event, .rt-personnel-timeline-detail)[', $css);
+        $this->assertStringContainsString('.rt-personnel-timeline-event[data-kind="absence"], .rt-timeline-legend__item[data-kind="absence"] { --timeline-state-color: #75618e; }', $css);
+        $this->assertStringContainsString('background: var(--timeline-state-color)', $this->cssDeclarationsFor($css, '.rt-timeline-legend__swatch'));
+    }
 }

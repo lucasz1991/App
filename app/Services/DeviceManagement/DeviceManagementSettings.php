@@ -125,6 +125,7 @@ final class DeviceManagementSettings
 
             // Never accept the mutation switch through a generic form save.
             $nextRuntime['production_commands_enabled'] = $currentRuntime['production_commands_enabled'];
+            $nextRuntime['desktop_client_commands_enabled'] = $currentRuntime['desktop_client_commands_enabled'];
 
             $changed = $this->changedFields($currentDeployment, $nextDeployment, 'deployment.');
             $changed = array_merge($changed, $this->changedFields($currentRuntime, $nextRuntime, 'runtime.'));
@@ -341,6 +342,43 @@ final class DeviceManagementSettings
                 ?? config('device_management.defaults.runtime.production_commands_enabled', false),
             false,
         );
+    }
+
+    /**
+     * Aufträge an die RailTime-App (Programme, Office-Vertrauen, Dateien, Fernwartungs-Agent,
+     * Einzelaufträge). Die App spricht direkt mit RailTime; dieser Schalter hängt deshalb an
+     * keinem Connector und an keinem Funktionstest. Geschlossen ist der Standard.
+     */
+    public function desktopClientCommandsEnabled(bool $fresh = false): bool
+    {
+        $stored = $this->stored($fresh);
+        if ($this->storageFailed) {
+            return false;
+        }
+
+        return $this->strictBoolean(
+            $stored['runtime']['desktop_client_commands_enabled']
+                ?? config('device_management.defaults.runtime.desktop_client_commands_enabled', false),
+            false,
+        );
+    }
+
+    public function setDesktopClientCommandsEnabled(bool $enabled): void
+    {
+        DB::transaction(function () use ($enabled): void {
+            $current = $this->lockedStoredForWrite();
+            $runtime = $this->runtimeFrom($current);
+            $previous = $runtime['desktop_client_commands_enabled'];
+            $runtime['desktop_client_commands_enabled'] = $enabled;
+            $current['runtime'] = $runtime;
+
+            $this->persist($current);
+            $this->audit(
+                'device-settings.desktop-switch-updated',
+                $previous === $enabled ? [] : ['runtime.desktop_client_commands_enabled'],
+                ['enabled' => $enabled],
+            );
+        });
     }
 
     /**
@@ -814,6 +852,14 @@ final class DeviceManagementSettings
                 ? false
                 : $this->strictBoolean(
                     $saved['production_commands_enabled'] ?? $defaults['production_commands_enabled'] ?? false,
+                    false,
+                ),
+            // Eigener Schalter für Aufträge an die RailTime-App. Unabhängig von Connectoren,
+            // nie über das allgemeine Formular setzbar, bei Speicherfehlern geschlossen.
+            'desktop_client_commands_enabled' => $this->storageFailed
+                ? false
+                : $this->strictBoolean(
+                    $saved['desktop_client_commands_enabled'] ?? $defaults['desktop_client_commands_enabled'] ?? false,
                     false,
                 ),
             'enrollment_ttl_minutes' => $this->safeBoundedInteger(

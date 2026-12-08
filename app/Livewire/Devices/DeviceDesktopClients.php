@@ -5,11 +5,14 @@ namespace App\Livewire\Devices;
 use App\Enums\DevicePlatform;
 use App\Models\Device;
 use App\Models\DeviceDesktopClient;
+use App\Models\DeviceProviderLink;
 use App\Models\User;
 use App\Services\DeviceManagement\Desktop\DeviceClientReleaseService;
 use App\Services\DeviceManagement\Desktop\DeviceDesktopService;
 use App\Services\DeviceManagement\Desktop\DeviceSoftwareService;
+use App\Services\DeviceManagement\Desktop\DeviceSupportAgentService;
 use App\Services\DeviceManagement\DeviceManagementSettings;
+use App\Services\DeviceManagement\DeviceProviderLinkService;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -23,6 +26,13 @@ class DeviceDesktopClients extends Component
     public $releaseFile = null;
 
     public string $releaseVersion = '';
+
+    /** Fernwartungs-Agent des eigenen MeshCentral (nur Superadmin). */
+    public $supportAgentFile = null;
+
+    public string $supportAgentServer = '';
+
+    public bool $supportAgentConfirmed = false;
 
     public string $devicePublicId = '';
 
@@ -103,7 +113,7 @@ class DeviceDesktopClients extends Component
         $clients->queueJob($this->selected(), 'install_software', [
             'package_id' => trim($this->packageId), 'version' => trim($this->packageVersion),
         ], $this->justification, $this->actor());
-        $this->notice = 'Softwareauftrag vorgemerkt. Ausführung erst bei globaler Freigabe, frischem Clientabgleich und lokaler Bestätigung; maximal 30 Minuten gültig.';
+        $this->notice = 'Softwareauftrag vorgemerkt. Ausführung erst bei freigegebenen Aufträgen an die RailTime-App, frischem Clientabgleich und lokaler Bestätigung; maximal 30 Minuten gültig.';
     }
 
     public function queueNotification(DeviceDesktopService $clients): void
@@ -133,6 +143,41 @@ class DeviceDesktopClients extends Component
         $release = $releases->store($this->releaseFile->getRealPath(), $this->releaseVersion, $actor);
         $this->reset('releaseFile', 'releaseVersion');
         $this->notice = 'Installer '.$release['version'].' freigegeben'.($release['signed'] ? ' (enthält eine Signatur)' : ' (ohne Signatur – Windows warnt beim Start)').'. Mitarbeiter laden ihn unter „Meine Geräte“ herunter.';
+    }
+
+    public function uploadSupportAgent(DeviceSupportAgentService $agents): void
+    {
+        $actor = $this->actor();
+        abort_unless($agents->canManage($actor), 403);
+        $this->validate([
+            'supportAgentFile' => ['required', 'file', 'max:'.(int) (DeviceSupportAgentService::MAX_BYTES / 1024)],
+            'supportAgentServer' => ['required', 'string', 'max:253'],
+        ], [
+            'supportAgentFile.required' => 'Bitte den Agenten (.exe) aus dem eigenen MeshCentral auswählen.',
+            'supportAgentFile.max' => 'Der Agent darf höchstens 20 MB groß sein.',
+            'supportAgentServer.required' => 'Bitte die Adresse des eigenen MeshCentral angeben.',
+        ]);
+        $agent = $agents->store($this->supportAgentFile->getRealPath(), $this->supportAgentServer, $this->supportAgentConfirmed, $actor);
+        $this->reset('supportAgentFile', 'supportAgentConfirmed');
+        $this->supportAgentServer = $agent['server'];
+        $this->notice = 'Fernwartungs-Agent für '.$agent['server'].' freigegeben. Firmen-PCs mit dem Recht „Fernwartung“ richten ihn beim nächsten Abgleich ein; der Mitarbeiter bestätigt am PC.';
+    }
+
+    public function withdrawSupportAgent(DeviceSupportAgentService $agents): void
+    {
+        $agents->withdraw($this->actor());
+        $this->notice = 'Verteilung des Fernwartungs-Agenten beendet. Die RailTime-App entfernt den Agenten, den sie selbst eingerichtet hat; Windows fragt dabei am PC nach.';
+    }
+
+    /** Übernimmt die vom PC gemeldete Kennung als Support-Verknüpfung zum eigenen MeshCentral. */
+    public function linkSupportNode(DeviceProviderLinkService $links, DeviceSupportAgentService $agents): void
+    {
+        $actor = $this->actor();
+        $client = $this->selected()->load('device');
+        $report = $agents->reported($client);
+        abort_unless($client->device !== null && $client->status === 'active' && ($report['node_id'] ?? null) !== null, 422);
+        $links->link($client->device, 'meshcentral', DeviceProviderLink::ROLE_SUPPORT, $report['node_id'], $actor);
+        $this->notice = 'Gerät mit der vom PC gemeldeten Kennung verknüpft. Bitte in MeshCentral prüfen, dass der Eintrag zu diesem PC gehört.';
     }
 
     public function publishUpdate(string $sha256, bool $automatic, DeviceClientReleaseService $releases): void
@@ -187,14 +232,22 @@ class DeviceDesktopClients extends Component
         $devices = Device::query()->forPlatform(DevicePlatform::Windows)->operational()
             ->whereHas('assignments', fn ($query) => $query->active())
             ->with('activeAssignment.user:id,name')->orderBy('display_name')->limit(250)->get();
-        $commandsEnabled = app(DeviceManagementSettings::class)->productionCommandsEnabled(fresh: true);
+        $commandsEnabled = app(DeviceManagementSettings::class)->desktopClientCommandsEnabled(fresh: true);
 
         $releases = app(DeviceClientReleaseService::class);
         $release = $releases->current();
         $canManageRelease = $releases->canManage(auth()->user());
         $releaseDraft = $canManageRelease ? $releases->draft() : null;
 
-        return view('livewire.devices.device-desktop-clients', compact('clients', 'selected', 'jobs', 'devices', 'commandsEnabled', 'setupBlocked', 'softwareReady', 'release', 'canManageRelease', 'releaseDraft'))
+        $agents = app(DeviceSupportAgentService::class);
+        $supportAgent = $agents->current();
+        $supportAgentAvailable = $supportAgent !== null && $agents->available();
+        $canManageSupportAgent = $agents->canManage(auth()->user());
+        $agentReport = $selected ? $agents->reported($selected) : null;
+        $supportLink = $selected?->device?->providerLinkFor('meshcentral');
+
+        return view('livewire.devices.device-desktop-clients', compact('clients', 'selected', 'jobs', 'devices', 'commandsEnabled', 'setupBlocked', 'softwareReady', 'release', 'canManageRelease', 'releaseDraft',
+            'supportAgent', 'supportAgentAvailable', 'canManageSupportAgent', 'agentReport', 'supportLink'))
             ->layout('layouts.master');
     }
 }

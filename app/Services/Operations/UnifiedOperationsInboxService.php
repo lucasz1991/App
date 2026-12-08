@@ -32,6 +32,9 @@ use Illuminate\Support\Facades\Schema;
 
 class UnifiedOperationsInboxService
 {
+    /** Anzeigenamen der Abwesenheitsarten für den Titel in der Arbeitsliste. */
+    private const ABSENCE_KINDS = ['vacation' => 'Urlaub', 'unavailable' => 'Nicht verfügbar', 'other' => 'Abwesenheit', 'sick' => 'Krankmeldung'];
+
     public function items(User $actor, bool $personal = false): Collection
     {
         $actor = User::findOrFail($actor->id);
@@ -70,10 +73,16 @@ class UnifiedOperationsInboxService
                     $query->whereNotIn('id', DB::table('absence_approval_steps')->select('absence_request_id'));
                 }
             }
-            $add('absence', $query->limit(100)->get(), 'Abwesenheitsfreigabe', 'absences', 'kind', 1);
+            // Titel lesbar machen: Art der Abwesenheit statt des internen Schlüssels (vacation, unavailable …).
+            $absences = $query->limit(100)->get()
+                ->each(fn ($absence) => $absence->setAttribute('inbox_title', self::ABSENCE_KINDS[$absence->kind] ?? 'Abwesenheit'));
+            $add('absence', $absences, 'Abwesenheitsfreigabe', 'absences', 'inbox_title', 1);
         }
         if (! $personal && $actor->can('operations.qualifications.manage')) {
-            $add('qualification', $scope->applyRelatedQuery(EmployeeQualification::where('status', 'pending')->with('user'), $actor, 'operations.qualifications.manage')->limit(100)->get(), 'Nachweisprüfung', 'qualifications', 'status', 1);
+            // Titel ist der Name des Nachweises, nicht der Status „pending“ – der Status steht in der eigenen Spalte.
+            $qualifications = $scope->applyRelatedQuery(EmployeeQualification::where('status', 'pending')->with(['user', 'type']), $actor, 'operations.qualifications.manage')->limit(100)->get()
+                ->each(fn ($qualification) => $qualification->setAttribute('inbox_title', $qualification->type?->name ?: 'Nachweis'));
+            $add('qualification', $qualifications, 'Nachweisprüfung', 'qualifications', 'inbox_title', 1);
         }
         if (Schema::hasTable('personnel_tasks')) {
             $query = PersonnelTask::where('status', 'open')->with('assignee');

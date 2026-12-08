@@ -10,8 +10,11 @@
     @endphp
     <div class="space-y-4">
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/20 dark:text-amber-100">
-            <strong>{{ $commandsEnabled ? 'Globaler Aktionsschalter freigegeben.' : 'Auftragsausgabe sicher blockiert.' }}</strong>
-            Registrierung und Statusabgleich funktionieren unabhängig davon. Dies ist ein benutzerbestätigter Desktop-Pilot, kein vollständiges MDM, kein Fernsteuerungsdienst und keine automatische Microsoft-Installation. Der Administrator-Haupt-PC bleibt nur Verwaltungsstation.
+            <strong>{{ $commandsEnabled ? 'Aufträge an die RailTime-App sind freigegeben.' : 'Aufträge an die RailTime-App sind gesperrt.' }}</strong>
+            @if(! $commandsEnabled)
+                Freigeben kann ein Superadmin unter Einstellungen → Geräteverwaltung → Produktionsschutz („Aufträge an die RailTime-App“); ein Connector ist dafür nicht nötig.
+            @endif
+            Registrierung und Statusabgleich funktionieren unabhängig davon. Dies ist kein vollständiges MDM und keine automatische Microsoft-Installation. Der Administrator-Haupt-PC bleibt nur Verwaltungsstation.
         </div>
         @if($notice)<p role="status" class="rounded-xl border border-emerald-200 p-3 text-sm">{{ $notice }}</p>@endif
         <x-validation-errors title="" />
@@ -74,6 +77,35 @@
             </div>
         </details>
 
+        <details class="{{ $panel }}" data-desktop-support-agent>
+            <summary class="cursor-pointer text-sm font-semibold">Fernwartungs-Agent · {{ $supportAgent ? ($supportAgentAvailable ? 'freigegeben für '.$supportAgent['server'] : 'Datei fehlt im Speicher') : 'noch nicht freigegeben' }}</summary>
+            <div class="mt-3 space-y-3 text-sm">
+                <p class="text-xs text-rt-muted">Die Fernwartung läuft über das eigene MeshCentral, nicht über einen fremden Dienst. RailTime verteilt genau die hier freigegebene Datei an Firmen-PCs mit dem Recht „Fernwartung“. Die RailTime-App prüft Größe und Prüfsumme, fragt den Mitarbeiter und startet die Einrichtung über die Windows-Rückfrage.</p>
+                @if($supportAgent)
+                    <p>Server {{ $supportAgent['server'] }} · {{ number_format($supportAgent['size'] / 1048576, 1, ',', '.') }} MB{{ $supportAgent['uploaded_at'] !== '' ? ' · hochgeladen '.\Illuminate\Support\Carbon::parse($supportAgent['uploaded_at'])->format('d.m.Y H:i') : '' }}</p>
+                    <p class="break-all font-mono text-xs text-rt-muted">SHA-256 {{ $supportAgent['sha256'] }}</p>
+                    <p class="text-xs text-rt-muted">{{ $supportAgent['server_verified'] ? 'Die Serveradresse steht so in der Datei.' : 'In der Datei stand keine lesbare Serveradresse; die Herkunft wurde beim Hochladen bestätigt.' }}</p>
+                @endif
+                @if($canManageSupportAgent)
+                    <form wire:submit="uploadSupportAgent" class="grid gap-3 sm:grid-cols-3 sm:items-end">
+                        <div>
+                            <x-ui.forms.label for="desktop-support-agent-file">Agent (.exe) aus MeshCentral</x-ui.forms.label>
+                            <input id="desktop-support-agent-file" type="file" wire:model="supportAgentFile" accept=".exe" class="mt-1 block w-full text-sm" />
+                        </div>
+                        <x-operations.field id="desktop-support-agent-server" label="Adresse des eigenen MeshCentral" model="supportAgentServer" maxlength="253" placeholder="support.app.rail-time.de" />
+                        <button type="submit" wire:loading.attr="disabled" wire:target="supportAgentFile,uploadSupportAgent" class="{{ $button }}">Freigeben</button>
+                        <div class="sm:col-span-3">
+                            <x-ui.forms.checkbox id="desktop-support-agent-confirmed" wire:model="supportAgentConfirmed" label="Nur falls in der Datei keine Adresse gefunden wird: Ich habe die Datei selbst im eigenen MeshCentral heruntergeladen." />
+                        </div>
+                    </form>
+                    <p class="text-xs text-rt-muted">In MeshCentral: Gerätegruppe öffnen → „Agent hinzufügen“ → Windows (64 Bit) herunterladen. Nur Superadmins. Eine neue Datei ersetzt die bisherige; bereits eingerichtete PCs bleiben, wie sie sind.</p>
+                    @if($supportAgent)
+                        <button type="button" wire:click="withdrawSupportAgent" wire:confirm="Verteilung beenden? Die RailTime-App entfernt den Agenten auf den PCs, auf denen sie ihn eingerichtet hat." wire:loading.attr="disabled" class="rounded-xl border border-red-300 px-4 py-2 font-semibold text-red-700">Verteilung beenden</button>
+                    @endif
+                @endif
+            </div>
+        </details>
+
         <x-tables.table :columns="[['label'=>'Gerät','width'=>'35%'],['label'=>'Mitarbeiter','width'=>'30%'],['label'=>'Clientstatus','width'=>'35%']]" :items="$clients" :selected-items="$selected ? [$selected->id] : []" row-view="components.tables.rows.devices.desktop-client-row" empty="Noch keine Desktopclients verbunden. Die Geräte müssen zuerst im Inventar eindeutig einem aktiven Mitarbeiter zugewiesen sein." />
         @can('devices.manage')
             <details class="{{ $panel }}"><summary class="cursor-pointer font-semibold">Arbeitsplatzprofile & Eigentümerfreigaben</summary><div class="mt-3 space-y-2">@foreach($devices as $profileDevice)<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-sm">{{ $profileDevice->display_name }}</span><livewire:devices.workplace-consent :device-id="$profileDevice->public_id" :key="'admin-workplace-'.$profileDevice->public_id" /></div>@endforeach</div></details>
@@ -99,8 +131,14 @@
                                 @if($softwareReady && $selected->device?->ownership === 'corporate')
                                     <x-ui.forms.checkbox id="desktop-client-policy-auto_install" wire:model="policy.auto_install" label="Automatische Installation aus dem Programmverzeichnis" />
                                 @endif
+                                @if($selected->device?->ownership === 'corporate')
+                                    <x-ui.forms.checkbox id="desktop-client-policy-allow_remote_support" wire:model="policy.allow_remote_support" label="Fernwartung (Agent des eigenen MeshCentral einrichten)" />
+                                @endif
                             </div>
-                            <p class="text-xs text-rt-muted">Dies erteilt keine Betriebssystemrechte. Einzelaufträge bestätigt der Mitarbeiter am Gerät und kann sie ablehnen. Mit „Automatische Installation“ entfällt diese Rückfrage auf Firmengeräten für Programme aus dem Verzeichnis; sie setzt „Softwareinstallation“ voraus. Kamera/Standort werden hier nicht aufgezeichnet; der Kioskbrowser ist regulär schließbar, kein Windows-Lockdown.</p>
+                            <p class="text-xs text-rt-muted">Dies erteilt keine Betriebssystemrechte. Einzelaufträge bestätigt der Mitarbeiter am Gerät und kann sie ablehnen. Mit „Automatische Installation“ entfällt diese Rückfrage auf Firmengeräten für Programme aus dem Verzeichnis; sie setzt „Softwareinstallation“ voraus. Kamera/Standort werden hier nicht aufgezeichnet; der Kioskbrowser ist regulär schließbar, kein Windows-Lockdown. Mit „Fernwartung“ richtet die App den freigegebenen Agenten des eigenen MeshCentral ein; der Mitarbeiter bestätigt das am PC, und jede einzelne Sitzung braucht seine Zustimmung.</p>
+                            @if($selected->device?->ownership !== 'corporate')
+                                <p class="text-xs text-rt-muted">Dieses Gerät wird als Privatgerät geführt. Office-Vertrauen, automatische Installation und Fernwartung gibt es nur für Firmengeräte; das Eigentum lässt sich unter Geräte am Gerät ändern.</p>
+                            @endif
                             <button type="submit" wire:loading.attr="disabled" class="{{ $button }}">Richtlinie speichern</button>
                         </form>
                     @endcan
@@ -143,6 +181,31 @@
                                 </div>
                             </div>
                         @endcan
+                    @endif
+                    @if($selected->status === 'active' && $selected->device?->ownership === 'corporate')
+                        <div class="space-y-2 border-t border-rt-border pt-4" data-desktop-support-agent-state>
+                            <h3 class="text-sm font-semibold">Fernwartung</h3>
+                            <p class="text-xs text-rt-muted">
+                                @if($agentReport === null)
+                                    Noch keine Meldung vom Gerät. Die RailTime-App meldet den Stand ab Version 0.2.5.
+                                @else
+                                    Stand laut Gerät:
+                                    {{ match($agentReport['state']) {
+                                        'installed' => 'Agent eingerichtet'.($agentReport['running'] === false ? ', Dienst läuft nicht' : ($agentReport['running'] === true ? ', Dienst läuft' : '')).($agentReport['managed'] ? '' : ' (nicht durch die RailTime-App)'),
+                                        'declined' => 'vom Mitarbeiter abgelehnt; die App fragt frühestens am nächsten Tag erneut',
+                                        'failed' => 'Einrichtung fehlgeschlagen',
+                                        default => 'kein Agent eingerichtet',
+                                    } }}
+                                @endif
+                                · Verknüpfung mit MeshCentral: {{ $supportLink && filled($supportLink->external_device_id) ? 'vorhanden' : 'fehlt' }}
+                            </p>
+                            @can('devices.manage')
+                                @if($agentReport && $agentReport['node_id'] && ! ($supportLink && filled($supportLink->external_device_id)))
+                                    <button type="button" wire:click="linkSupportNode" wire:loading.attr="disabled" class="rounded-xl border border-rt-border px-4 py-2 text-sm font-semibold">Gemeldete Kennung verknüpfen</button>
+                                    <p class="break-all font-mono text-xs text-rt-muted">{{ $agentReport['node_id'] }}</p>
+                                @endif
+                            @endcan
+                        </div>
                     @endif
                     @can('devices.enrollment.manage')
                         <form wire:submit="revoke" class="space-y-2 border-t border-rt-border pt-4">

@@ -130,4 +130,15 @@ return [
         'block' => 'Block commands globally',
         'enable' => 'Enable commands deliberately',
     ],
+
+    'desktop_switch' => [
+        'title' => 'Orders for the RailTime app',
+        'enabled' => 'Orders enabled',
+        'blocked' => 'Safely blocked',
+        'description' => 'Applies to the RailTime app on Windows PCs: programs, Office trust, mandatory files, the remote-support agent and single orders. The app talks to RailTime directly, so this switch needs no connector and no function test. Per-PC rights and device ownership still apply.',
+        'confirm_block' => 'Block orders for the RailTime app on all PCs now? Trust and files stay on the PCs until they are taken back individually.',
+        'confirm_enable' => 'Really enable orders for the RailTime app? Connected company PCs then set up whatever their rights allow at the next sync.',
+        'block' => 'Block orders',
+        'enable' => 'Enable orders',
+    ],
 ];

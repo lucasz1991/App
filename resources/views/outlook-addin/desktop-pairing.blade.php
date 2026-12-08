@@ -45,7 +45,7 @@
         </script>
     @else
         <h1>Diese Kopplung ist abgelaufen</h1>
-        <p>Eine Kopplungsanfrage gilt zwei Minuten. Bitte in Outlook unter „RailTime-Einstellungen“ erneut „Diesen PC koppeln“ wählen.</p>
+        <p>Eine Kopplungsanfrage gilt zwei Minuten. Bitte in Outlook unter „Einstellungen“ erneut „Diesen PC koppeln“ wählen.</p>
         <p><a class="secondary" href="{{ $installUrl }}">Windows-Setup herunterladen</a></p>
     @endif
 </main>

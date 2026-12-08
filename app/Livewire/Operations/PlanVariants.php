@@ -18,6 +18,10 @@ class PlanVariants extends Component
     #[Locked]
     public bool $showTrigger = true;
 
+    /** Auf der Seite „Planungswerkzeuge“: Erklärung, Bestand und Leerzustand statt eines einzelnen Knopfs. */
+    #[Locked]
+    public bool $intro = false;
+
     #[Locked]
     public ?int $recordId = null;
 
@@ -55,10 +59,11 @@ class PlanVariants extends Component
 
     public array $entry = [];
 
-    public function mount(array $shiftIds = [], bool $showTrigger = true): void
+    public function mount(array $shiftIds = [], bool $showTrigger = true, bool $intro = false): void
     {
         $this->selectedShiftIds = $shiftIds;
         $this->showTrigger = $showTrigger;
+        $this->intro = $intro;
         $this->access();
     }
 

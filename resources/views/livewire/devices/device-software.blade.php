@@ -17,7 +17,7 @@
             @if($commandsEnabled)
                 Ein Programm wird automatisch installiert, wenn auf dem Gerät die RailTime-App verbunden ist und dort „Softwareinstallation“ und „Automatische Installation“ erlaubt sind.
             @else
-                Verzeichnis und Zuweisungen lassen sich pflegen. Installiert wird erst, wenn der globale Aktionsschalter der Geräteverwaltung freigegeben ist.
+                Verzeichnis und Zuweisungen lassen sich pflegen. Installiert wird erst, wenn ein Superadmin unter Einstellungen → Geräteverwaltung → Produktionsschutz die „Aufträge an die RailTime-App“ freigibt.
             @endif
             Privatgeräte erhalten nur Programme aus ihrem bestätigten Arbeitsplatzprofil und fragen am Gerät nach.
         </div>

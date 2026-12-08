@@ -1,5 +1,27 @@
 <div>
-    @if($showTrigger)<x-ui.buttons.button-basic type="button" wire:click="$set('open',true)"><i class="far fa-copy" aria-hidden="true"></i>Planvarianten</x-ui.buttons.button-basic>@endif
+    @if($intro)
+        {{-- Auf der Seite „Planungswerkzeuge“: erklären, wofür Planvarianten da sind, und den Bestand direkt zeigen. --}}
+        <x-ui.surface.card variant="ops" class="ops-stack" aria-labelledby="plan-variants-heading" data-plan-variants-intro>
+            <div>
+                <h2 id="plan-variants-heading">Planvarianten</h2>
+                <p class="ops-muted mt-2">Eine Planvariante ist eine Arbeitskopie ausgewählter Dienste. Darin planen Sie Zeiten und Besetzung um, ohne den Schichtplan zu verändern. Erst nach Prüfung und Freigabe übernehmen Sie die Variante als Entwurf – veröffentlicht wird dabei nichts.</p>
+            </div>
+            @if($variants->isNotEmpty())
+                <div class="ops-actions">
+                    <x-ui.buttons.button-basic type="button" mode="primary" wire:click="$set('open',true)"><i class="far fa-plus" aria-hidden="true"></i>Variante anlegen</x-ui.buttons.button-basic>
+                </div>
+            @endif
+        </x-ui.surface.card>
+        @if($variants->isEmpty())
+            <x-ui.empty-state icon="far fa-copy" title="Noch keine Planvarianten angelegt" description="Wählen Sie zukünftige Dienste aus und legen Sie daraus die erste Variante an." data-plan-variants-empty>
+                <x-slot:action>
+                    <x-ui.buttons.button-basic type="button" mode="primary" wire:click="$set('open',true)"><i class="far fa-plus" aria-hidden="true"></i>Erste Variante anlegen</x-ui.buttons.button-basic>
+                </x-slot:action>
+            </x-ui.empty-state>
+        @else
+            <x-tables.table :columns="[['label'=>'Variante','key'=>'name'],['label'=>'Revision','key'=>'revision'],['label'=>'Status','key'=>'status']]" :items="$variants" detail-action="edit" row-view="components.tables.rows.shared.record-row" />
+        @endif
+    @elseif($showTrigger)<x-ui.buttons.button-basic type="button" wire:click="$set('open',true)"><i class="far fa-copy" aria-hidden="true"></i>Planvarianten</x-ui.buttons.button-basic>@endif
     <x-operations.modal wire:model="open" title="Planvarianten" max-width="4xl">
         <div class="ops-form"><x-operations.field label="Variantenname" model="name" required /><x-operations.field label="Kopie um Tage verschieben (0 = Entwurfsvergleich)" model="copyDays" type="number" min="0" max="365" /></div>
         <x-tables.table :columns="[['label'=>'Dienst','key'=>'title'],['label'=>'Beginn','key'=>'starts_at'],['label'=>'Status','key'=>'status']]" :items="$shifts" :selected-items="$selectedShiftIds" selection-action="toggleSelection" row-view="components.tables.rows.shared.record-row" empty="Keine zukünftigen Dienste." />

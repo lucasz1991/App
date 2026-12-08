@@ -4,6 +4,8 @@ namespace App\Livewire\Operations;
 
 use App\Livewire\Concerns\SyncsWorkspaceUrl;
 use App\Models\Shift;
+use App\Models\ShiftTransferRequest;
+use App\Models\StaffingCase;
 use App\Support\Operations\OperationsAccess;
 use App\Support\Operations\OperationsNavigation;
 use App\Support\Operations\OperationsPages;
@@ -67,6 +69,26 @@ class PlanningPageWorkspace extends Component
             'duty:transfers' => ['transfers' => 'Übernahmen & Tausch'],
             default => [],
         };
+    }
+
+    /**
+     * Offene Vorgänge je Ansicht für die Zähler am Ansichtsumschalter der Leitstelle.
+     * Zählt dieselben Datensätze, die die Listen zeigen: offene und eskalierte
+     * Störungen sowie Übernahmen, die auf die Freigabe der Disposition warten.
+     *
+     * @return array<string, int>
+     */
+    public function viewCounts(): array
+    {
+        if ($this->page !== 'duty' || ! WorkforcePlanningSchema::ready()) {
+            return [];
+        }
+        $views = $this->views();
+
+        return array_filter([
+            'cases' => isset($views['cases']) ? StaffingCase::whereIn('status', ['open', 'escalated'])->count() : 0,
+            'transfers' => isset($views['transfers']) ? ShiftTransferRequest::where('status', 'pending')->count() : 0,
+        ]);
     }
 
     public function selectView(string $view): void

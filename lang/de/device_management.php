@@ -130,4 +130,15 @@ return [
         'block' => 'Befehle global blockieren',
         'enable' => 'Befehle kontrolliert freigeben',
     ],
+
+    'desktop_switch' => [
+        'title' => 'Aufträge an die RailTime-App',
+        'enabled' => 'Aufträge freigegeben',
+        'blocked' => 'Sicher blockiert',
+        'description' => 'Gilt für die RailTime-App auf Windows-PCs: Programme, Office-Vertrauen, verbindliche Dateien, Fernwartungs-Agent und Einzelaufträge. Die App spricht direkt mit RailTime; dieser Schalter braucht deshalb keinen Connector und keinen Funktionstest. Rechte je PC und das Eigentum am Gerät gelten weiter.',
+        'confirm_block' => 'Aufträge an die RailTime-App jetzt für alle PCs sperren? Vertrauen und Dateien bleiben auf den PCs, bis sie einzeln zurückgenommen werden.',
+        'confirm_enable' => 'Aufträge an die RailTime-App wirklich freigeben? Verbundene Firmen-PCs richten dann beim nächsten Abgleich ein, was ihre Rechte erlauben.',
+        'block' => 'Aufträge sperren',
+        'enable' => 'Aufträge freigeben',
+    ],
 ];

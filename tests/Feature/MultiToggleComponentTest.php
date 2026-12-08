@@ -72,6 +72,30 @@ class MultiToggleComponentTest extends TestCase
         $this->assertSame(3, $this->xpath($this->render())->query('//button/i')->length);
     }
 
+    public function test_optional_count_is_shown_and_spoken_and_ignored_when_empty_or_invalid(): void
+    {
+        $xpath = $this->xpath($this->render([
+            ['value' => 'board', 'label' => 'Dienststand', 'icon' => 'fa-tachometer-alt', 'count' => 0],
+            ['value' => 'cases', 'label' => 'Störungen', 'icon' => 'fa-exclamation-triangle', 'count' => 3, 'countLabel' => 'offen'],
+            ['value' => 'transfers', 'label' => 'Übernahmen', 'icon' => 'fa-exchange-alt', 'count' => 120],
+            ['value' => 'other', 'label' => 'Sonstiges', 'icon' => 'fa-ellipsis-h', 'count' => '<b>7</b>'],
+        ], ['value' => 'board']));
+        $this->assertSame(2, $xpath->query('//*[contains(@class,"rt-multi-toggle__count")]')->length);
+        $cases = $xpath->query('//button[@data-toggle-value="cases"]')->item(0);
+        $this->assertSame('Störungen · 3 offen', $cases->getAttribute('aria-label'));
+        $this->assertSame('3', $cases->getAttribute('data-toggle-count'));
+        $this->assertSame('3', trim($xpath->query('.//*[contains(@class,"rt-multi-toggle__count")]', $cases)->item(0)->textContent));
+        $this->assertSame('true', $xpath->query('.//*[contains(@class,"rt-multi-toggle__count")]', $cases)->item(0)->getAttribute('aria-hidden'));
+        $transfers = $xpath->query('//button[@data-toggle-value="transfers"]')->item(0);
+        $this->assertSame('Übernahmen · 120', $transfers->getAttribute('aria-label'));
+        $this->assertSame('99+', trim($xpath->query('.//*[contains(@class,"rt-multi-toggle__count")]', $transfers)->item(0)->textContent));
+        foreach (['board' => 'Dienststand', 'other' => 'Sonstiges'] as $value => $label) {
+            $button = $xpath->query('//button[@data-toggle-value="'.$value.'"]')->item(0);
+            $this->assertSame($label, $button->getAttribute('aria-label'));
+            $this->assertFalse($button->hasAttribute('data-toggle-count'));
+        }
+    }
+
     public function test_disabled_options_are_not_actions_or_tab_stops_and_selection_does_not_move(): void
     {
         $xpath = $this->xpath($this->render([

@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\SupportCase;
 use App\Services\DeviceManagement\Desktop\DeviceDesktopService;
 use App\Services\DeviceManagement\Desktop\DeviceFileSyncService;
+use App\Services\DeviceManagement\Desktop\DeviceSupportAgentService;
 use App\Services\DeviceManagement\Desktop\OutlookDesktopPairingService;
 use App\Services\DeviceManagement\Desktop\OutlookDesktopSetupService;
 use App\Services\DeviceManagement\Desktop\RemoteSupportService;
@@ -120,6 +121,27 @@ final class DeviceDesktopClientController extends Controller
     }
 
     /** Freigegebene verbindliche Datei für den vertrauenswürdigen Ordner (nur Firmengeräte mit Office-Vertrauen). */
+    /** Fernwartungs-Agent: genau die für dieses Gerät vorgesehene Datei, festgelegt über ihre Prüfsumme. */
+    public function supportAgent(Request $request, string $sha256, DeviceDesktopService $clients): mixed
+    {
+        try {
+            [$device, $policy] = $clients->withAuthenticated($request->bearerToken() ?? '', function ($client, $device) use ($clients): array {
+                return [$device, $clients->effectivePolicy($client, $device)];
+            });
+
+            return app(DeviceSupportAgentService::class)->download($device, $policy, $sha256);
+        } catch (HttpExceptionInterface $exception) {
+            return $this->json(['message' => 'Clientanfrage nicht zugelassen.'], $exception->getStatusCode());
+        } catch (ModelNotFoundException) {
+            return $this->json(['message' => 'Clientanfrage nicht zugelassen.'], 404);
+        } catch (Throwable $exception) {
+            $reference = (string) Str::uuid();
+            Log::error('Desktopclient support agent request failed.', ['failure_class' => get_class($exception), 'reference' => $reference]);
+
+            return $this->json(['message' => 'Datei konnte nicht sicher ausgeliefert werden.', 'reference' => $reference], 500);
+        }
+    }
+
     public function file(Request $request, string $document, int $version, DeviceDesktopService $clients): mixed
     {
         try {

@@ -303,7 +303,7 @@ export function bindDesktopClientView(root, { session, installUrl = null, openBr
         if (confirm && pairing) {
             confirm.href = pairing.url;
             setText(confirm, pairing.setup ? 'Setup-Download öffnen ↗' : 'In der RailTime-App bestätigen ↗');
-            setText(validity, pairing.setup ? 'Gilt 20 Minuten.' : 'Gilt 2 Minuten.');
+            setText(validity, pairing.setup ? 'Download in den nächsten 5 Minuten starten.' : 'Gilt 2 Minuten.');
         }
         if (forget) {
             forget.hidden = view !== 'paired';

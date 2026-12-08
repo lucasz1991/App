@@ -70,7 +70,7 @@
     <x-operations.modal wire:model="formOpen" :title="$editingOrderId ? 'Auftrag bearbeiten' : 'Neuen Auftrag anlegen'" max-width="4xl">
             <div class="grid gap-5 sm:grid-cols-2">
                 <div>
-                    <x-ui.forms.label for="order-customer" value="Kunde" />
+                    <x-ui.forms.label for="order-customer" value="Kunde" required />
                     <x-ui.forms.select id="order-customer" wire:model="customerId" class="mt-1" placeholder="Kunde auswählen">
                         @foreach($customers as $customer)<option value="{{ $customer->id }}">{{ $customer->customer_number }} · {{ $customer->company_name }}</option>@endforeach
                     </x-ui.forms.select>
@@ -82,29 +82,29 @@
                     @error('serviceType') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div class="sm:col-span-2">
-                    <x-ui.forms.label for="order-title" value="Auftragstitel" />
+                    <x-ui.forms.label for="order-title" value="Auftragstitel" required />
                     <x-ui.forms.input id="order-title" wire:model="title" class="mt-1" />
                     @error('title') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <x-ui.forms.label for="order-start" value="Beginn" />
+                    <x-ui.forms.label for="order-start" value="Beginn" required />
                     <x-ui.forms.date-time-field id="order-start" wire:model="startsAt" :aria-label="'Beginn ('.$timezone.')'" class="mt-1" required />
                     @error('startsAt') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <x-ui.forms.label for="order-end" value="Ende" />
+                    <x-ui.forms.label for="order-end" value="Ende" required />
                     <x-ui.forms.date-time-field id="order-end" wire:model="endsAt" :aria-label="'Ende ('.$timezone.')'" class="mt-1" required />
                     @error('endsAt') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <x-ui.forms.label for="order-priority" value="Priorität" />
+                    <x-ui.forms.label for="order-priority" value="Priorität" required />
                     <x-ui.forms.select id="order-priority" wire:model="priority" class="mt-1">
                         @foreach($priorityOptions as $option)<option value="{{ $option['value'] }}">{{ $option['label'] }}</option>@endforeach
                     </x-ui.forms.select>
                     @error('priority') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <x-ui.forms.label for="order-required-staff" value="Benötigte Mitarbeitende" />
+                    <x-ui.forms.label for="order-required-staff" value="Benötigte Mitarbeitende" required />
                     <x-ui.forms.number-input id="order-required-staff" min="1" max="999" :nullable="false" wire:model="requiredStaff" />
                     @error('requiredStaff') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
@@ -158,7 +158,7 @@
             </div>
         <x-slot:footer>
             <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')" class="inline-flex min-h-11 items-center rounded-xl border border-rt-border px-4 text-sm font-semibold text-rt-text dark:border-rt-dark-border dark:text-white">Abbrechen</x-ui.buttons.button-basic>
-            <x-ui.buttons.button-basic type="button" wire:click="saveOrder" wire:loading.attr="disabled" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rt-red px-4 text-sm font-semibold text-white disabled:opacity-60">
+            <x-ui.buttons.button-basic mode="primary" type="button" wire:click="saveOrder" wire:loading.attr="disabled" class="min-h-11 rounded-xl disabled:opacity-60">
                 <i wire:loading.remove wire:target="saveOrder" class="far fa-check" aria-hidden="true"></i>
                 <x-ui.loading.spinner wire:loading wire:target="saveOrder" />
                 Speichern

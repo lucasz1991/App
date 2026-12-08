@@ -1,3 +1,7 @@
+@php
+    // Kalendertag in der Anzeige-Zeitzone; Kopf, Spalten und Legende kennzeichnen ihn als „Heute“.
+    $timelineToday = now(config('operations.display_timezone', 'Europe/Berlin'))->toDateString();
+@endphp
 <section class="rt-staff-timeline-layout min-w-0" aria-label="Mitarbeiter-Zeitleiste"
     x-data="rtTimelinePlanning(@js($this->getId()))" x-on:operations-plan-changed.window="invalidate()"
     x-on:operations-timeline-filters-changed.window="if ($event.detail.timelineId === @js($this->getId())) invalidate()"
@@ -29,7 +33,7 @@
     data-timeline-period-owner="{{ $periodNavigationOwner }}" data-timeline-from="{{ $from }}" data-timeline-until="{{ $until }}"
     data-timeline-id="{{ $this->getId() }}" data-timeline-focus-date="{{ $focus['date'] }}" data-timeline-focus-shift-id="{{ $focus['shift']?->id }}"
     data-timeline-axis-from="{{ $axisFrom->toDateString() }}" data-timeline-axis-until="{{ $axisUntil->subDay()->toDateString() }}"
-    data-timeline-selected-days="{{ $selectedDays->count() }}"
+    data-timeline-selected-days="{{ $selectedDays->count() }}" data-timeline-today="{{ $timelineToday }}"
     data-staff-read-url="{{ route('operations.timeline.read') }}" data-staff-page="{{ $currentBlock }}" data-staff-next="{{ json_encode($nextStaffCursor, JSON_THROW_ON_ERROR) }}"
     data-timeline-day-attention="{{ json_encode($dayAttention, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}"
     data-timeline-buffer-before="{{ (int) $axisFrom->diffInDays($selectedFrom) }}" data-timeline-buffer-after="{{ (int) $selectedUntil->diffInDays($axisUntil) }}"
@@ -62,8 +66,9 @@
             {{-- The date structure belongs to the browser; only confirmed contents depend on Livewire. --}}
             <div class="rt-personnel-timeline-header-days" wire:ignore data-timeline-scaffold-header>
                 <template x-for="day in windowScaffoldDays" :key="day.date">
-                    <div class="rt-personnel-timeline-head" x-bind:class="{ 'rt-personnel-timeline-head--weekend': day.weekend }" x-bind:data-timeline-date="day.date" x-bind:data-focus="day.focus ? 'true' : 'false'" x-bind:data-pending="day.pending ? 'true' : 'false'" x-bind:role="day.pending ? 'status' : null" aria-live="polite">
+                    <div class="rt-personnel-timeline-head" x-bind:class="{ 'rt-personnel-timeline-head--weekend': day.weekend }" x-bind:data-timeline-date="day.date" x-bind:data-today="day.today ? 'true' : 'false'" x-bind:aria-current="day.today ? 'date' : null" x-bind:data-focus="day.focus ? 'true' : 'false'" x-bind:data-pending="day.pending ? 'true' : 'false'" x-bind:role="day.pending ? 'status' : null" aria-live="polite">
                         <span class="rt-personnel-timeline-date-row">
+                            <span class="rt-timeline-today-badge" x-cloak x-show="day.today">Heute</span>
                             <span class="rt-personnel-timeline-date"><span x-text="day.label"></span><i class="far fa-spinner-third fa-spin rt-timeline-day-spinner" x-show="day.pending && !windowError" aria-hidden="true"></i></span>
                             <span class="rt-timeline-day-attention" x-cloak x-show="!day.pending && day.attention?.shifts > 0" x-bind:title="day.attentionLabel" x-bind:aria-label="day.attentionLabel">
                                 <span class="rt-timeline-day-attention__dot" aria-hidden="true"></span><span x-text="day.attention?.shifts" aria-hidden="true"></span><span class="rt-timeline-day-attention__caption" aria-hidden="true">offen</span>
@@ -77,8 +82,9 @@
             @else
             <div class="rt-personnel-timeline-header-days">
                 @foreach($days as $day)
-                    <div @class(['rt-personnel-timeline-head', 'rt-personnel-timeline-head--weekend' => $day->isWeekend()]) data-timeline-date="{{ $day->toDateString() }}" wire:key="staff-head-{{ $day->toDateString() }}" data-focus="{{ $focus['date'] === $day->toDateString() ? 'true' : 'false' }}">
+                    <div @class(['rt-personnel-timeline-head', 'rt-personnel-timeline-head--weekend' => $day->isWeekend()]) data-timeline-date="{{ $day->toDateString() }}" data-today="{{ $day->toDateString() === $timelineToday ? 'true' : 'false' }}" @if($day->toDateString() === $timelineToday) aria-current="date" @endif wire:key="staff-head-{{ $day->toDateString() }}" data-focus="{{ $focus['date'] === $day->toDateString() ? 'true' : 'false' }}">
                         <span class="rt-personnel-timeline-date-row">
+                            @if($day->toDateString() === $timelineToday)<span class="rt-timeline-today-badge">Heute</span>@endif
                             <span class="rt-personnel-timeline-date">{{ $day->locale('de')->translatedFormat('D, d.m.') }}</span>
                             @if(($dayAttention[$day->toDateString()]['shifts'] ?? 0) > 0)
                                 @php
@@ -105,7 +111,7 @@
     @if($windowNavigation)
         <div class="rt-timeline-scaffold-columns" wire:ignore aria-hidden="true" data-timeline-scaffold-body>
             <template x-for="day in windowScaffoldDays" :key="day.date">
-                <div class="rt-timeline-scaffold-day" x-bind:class="{ 'rt-personnel-timeline-day--weekend': day.weekend }" x-bind:data-timeline-date="day.date" x-bind:data-pending="day.pending ? 'true' : 'false'"></div>
+                <div class="rt-timeline-scaffold-day" x-bind:class="{ 'rt-personnel-timeline-day--weekend': day.weekend }" x-bind:data-timeline-date="day.date" x-bind:data-today="day.today ? 'true' : 'false'" x-bind:data-pending="day.pending ? 'true' : 'false'"></div>
             </template>
         </div>
     @endif
@@ -116,6 +122,20 @@
         <span class="rt-personnel-timeline-scrollbar-corner"></span>
         <div class="rt-personnel-timeline-scrollbar" x-ref="timelineScrollbar" x-on:scroll="syncHorizontal($event.target)"><div class="rt-personnel-timeline-scrollbar-width"></div></div>
     </div>
+    {{-- Legende: jede Farbe der Zeitleiste steht hier mit ihrem Namen; die Reihenfolge folgt dem Ablauf einer Schicht. --}}
+    <ul class="rt-timeline-legend" aria-label="Legende der Zeitleiste" data-timeline-legend>
+        @unless($absencesOnly)
+            <li class="rt-timeline-legend__item" data-state="requested"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Angefragt</li>
+            <li class="rt-timeline-legend__item" data-state="confirmed"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Bestätigt</li>
+            <li class="rt-timeline-legend__item" data-state="in_progress"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Läuft</li>
+            <li class="rt-timeline-legend__item" data-state="completed"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Abgeschlossen</li>
+        @endunless
+        <li class="rt-timeline-legend__item" data-kind="absence"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Abwesenheit</li>
+        @if($planningEnabled && !$absencesOnly)
+            <li class="rt-timeline-legend__item" data-kind="proposal"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Vorschlag</li>
+        @endif
+        <li class="rt-timeline-legend__item" data-kind="today"><span class="rt-timeline-legend__swatch" aria-hidden="true"></span>Heute</li>
+    </ul>
 </div>
     @include('livewire.operations.partials.timeline-shared-event-detail')
 @if($planningEnabled && !$absencesOnly)

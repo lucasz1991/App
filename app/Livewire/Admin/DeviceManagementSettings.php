@@ -350,6 +350,28 @@ class DeviceManagementSettings extends Component
         );
     }
 
+    /** Eigener Schalter für Aufträge an die RailTime-App; braucht keinen Connector. */
+    public function setDesktopClientCommandsEnabled(bool $enabled): void
+    {
+        $this->authorizeSuperAdminSettings();
+
+        $this->runSettingsMutation(
+            fn (): mixed => app(DeviceManagementSettingsService::class)->setDesktopClientCommandsEnabled($enabled),
+            'runtime.desktop_client_commands_enabled',
+            'Der Schalter für die RailTime-App konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',
+            'Der Schalter für die RailTime-App konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',
+        );
+
+        $this->reloadForm();
+        $this->dispatch(
+            'swal:toast',
+            type: $enabled ? 'warning' : 'success',
+            text: $enabled
+                ? 'Aufträge an die RailTime-App sind freigegeben. Verbundene PCs übernehmen sie beim nächsten Abgleich.'
+                : 'Aufträge an die RailTime-App sind gesperrt. Verbundene PCs führen ab dem nächsten Abgleich nichts mehr aus.',
+        );
+    }
+
     public function render()
     {
         return view('livewire.admin.device-management-settings');

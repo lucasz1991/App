@@ -1,6 +1,8 @@
 @php
     $focusStart = $focus['shift']?->starts_at->copy()->setTimezone($zone);
     $focusEnd = $focus['shift']?->ends_at->copy()->setTimezone($zone);
+    // Die Zeilen werden auch einzeln nachgeladen; dann fehlt der Wert aus der Rahmenansicht.
+    $timelineToday ??= now($zone)->toDateString();
 @endphp
 @forelse($rows as $row)
     @php
@@ -36,7 +38,7 @@
             $focusEligible = $row['assignable'] && $focus['event'] && $focus['candidates']->has($row['user']->id)
                 && $cell['date']->lt($focusEnd) && $cell['date']->addDay()->gt($focusStart);
         @endphp
-        <div @class(['rt-personnel-timeline-day snap-start', 'rt-personnel-timeline-day--weekend' => $cell['date']->isWeekend(), 'rt-personnel-timeline-day--empty' => $cell['events']->isEmpty()]) data-timeline-date="{{ $cell['date']->toDateString() }}" @if($focusEligible) data-focus-fit="eligible" @endif wire:key="staff-day-{{ $row['user']->id }}-{{ $cell['date']->toDateString() }}">
+        <div @class(['rt-personnel-timeline-day snap-start', 'rt-personnel-timeline-day--weekend' => $cell['date']->isWeekend(), 'rt-personnel-timeline-day--empty' => $cell['events']->isEmpty()]) data-timeline-date="{{ $cell['date']->toDateString() }}" @if($cell['date']->toDateString() === $timelineToday) data-today="true" @endif @if($focusEligible) data-focus-fit="eligible" @endif wire:key="staff-day-{{ $row['user']->id }}-{{ $cell['date']->toDateString() }}">
             @if($focusEligible)
                 {{-- Die ganze passende Zelle ist das Ziel; die Zeitvorschau bleibt bis Hover/Fokus verborgen. --}}
                 <button type="button" class="rt-timeline-cell-action rt-timeline-focus-target" x-bind:disabled="windowContentLoading"

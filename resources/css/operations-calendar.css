@@ -298,7 +298,11 @@ html.dark .rt-disposition--calendar {
     font-size: 11px;
 }
 .rt-disposition--calendar .rt-calendar-agenda-date strong { font-size: 24px; font-weight: 500; letter-spacing: -.6px; }
+/* Heute in der Tagesliste wie in Monat und Woche: keine gefüllte Kachel (rote Zahl auf roter Fläche war unlesbar), Wochentag und Zahl in Akzentfarbe. */
+.rt-disposition--calendar .rt-calendar-agenda-day.is-today .rt-calendar-agenda-date { background: transparent; color: var(--calendar-accent); }
 .rt-disposition--calendar .rt-calendar-agenda-day.is-today .rt-calendar-agenda-date strong { color: var(--calendar-accent); }
+/* Im dunklen Design ist das Marken-Rot für den kleinen Wochentag zu dunkel (3,2:1). */
+.dark .rt-disposition--calendar .rt-calendar-agenda-day.is-today :is(.rt-calendar-agenda-date, .rt-calendar-agenda-date strong) { color: var(--rt-dark-accent, #ff6f8c); }
 .rt-disposition--calendar .rt-calendar-agenda-label,
 .rt-disposition--calendar .rt-calendar-agenda-count {
     position: absolute;

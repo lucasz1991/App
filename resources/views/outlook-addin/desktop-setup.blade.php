@@ -38,7 +38,7 @@
             <script nonce="{{ $nonce }}">window.location.assign(document.querySelector('[data-railtime-open]').href);</script>
         @else
             <h1>Die Outlook-Einrichtung ist abgelaufen</h1>
-            <p>Starte die Einrichtung erneut in den RailTime-Einstellungen in deinem Outlook und verwende denselben Browser.</p>
+            <p>Starte die Einrichtung erneut in Outlook unter „Einstellungen“ und verwende denselben Browser.</p>
         @endif
     </main>
 </body>

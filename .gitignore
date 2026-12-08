@@ -131,6 +131,8 @@ Homestead.json
 !/tests/Feature/DeviceReadinessHardeningTest.php
 !/tests/Feature/DeviceProviderLinkManagementTest.php
 !/tests/Feature/DeviceCommandAssignmentBindingTest.php
+!/tests/Feature/DeviceOwnershipAndAppSwitchTest.php
+!/tests/Feature/DeviceSupportAgentTest.php
 !/tests/Unit/
 /tests/Unit/*
 !/tests/Unit/MarketingBuilderProjectCodecTest.php

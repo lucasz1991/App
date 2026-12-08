@@ -7007,6 +7007,39 @@ textarea.rt-ui-field-control {
     letter-spacing: .01em;
 }
 
+/* Pflichtfeld: Stern am Feldnamen; die Erklärung erscheint einmal je Formular, sobald es ein Pflichtfeld enthält. */
+.rt-ui-field-required {
+    margin-left: 2px;
+    color: var(--rt-brand-red, #df0037);
+    font-weight: 700;
+}
+
+.rt-ui-required-hint {
+    display: none;
+    margin: 0;
+    color: #4f5b6c;
+    font-size: .75rem;
+    line-height: 1.4;
+}
+
+.rt-ui-required-hint > span {
+    color: var(--rt-brand-red, #df0037);
+    font-weight: 700;
+}
+
+:is(.rt-ops, .rt-ops-panel__body):has(.rt-ui-field-required) > .rt-ui-required-hint {
+    display: block;
+}
+
+html.dark .rt-ui-field-required,
+html.dark .rt-ui-required-hint > span {
+    color: #ff6f8c;
+}
+
+html.dark .rt-ui-required-hint {
+    color: #a5afbd;
+}
+
 .rt-ui-input-field {
     --rt-field-accent: var(--rt-brand-red);
     --rt-field-accent-dark: #a70f38;

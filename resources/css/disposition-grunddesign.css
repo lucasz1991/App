@@ -142,7 +142,7 @@ html:root {
     --rt-text-card: 1rem;         /* Kartentitel 16px / 600 */
     --rt-text-body: 0.875rem;     /* Fliesstext 14px */
     --rt-text-meta: 0.75rem;      /* Nebentext 12px */
-    --rt-text-eyebrow: 0.6875rem; /* Dachzeile 11px, Versalien */
+    --rt-text-eyebrow: 0.75rem;   /* Dachzeile 12px, Versalien (vorher 11px, unter der Mindestschrift) */
 
     /* Statusfarben. Die App hat dafuer keine gemeinsame Variable (jedes Modul
        eigene Hex-Werte) – deshalb stehen hier, und nur hier, feste Werte. */
@@ -1636,3 +1636,47 @@ html:root .rt-disposition-page :is([data-planning-workspace="planning"], [data-p
         padding-inline: 0 !important; /* Legacy-Utility .px-4 traegt !important */
     }
 }
+
+/* =====================================================================
+ * 7 · Mindestschrift 12 px
+ * Kein lesbarer Text der Dispositionsansichten ist kleiner als 12 px.
+ * Die Ausgangsregeln liegen verstreut in gemeinsamen Stylesheets
+ * (table-records, operations-planning, operations-calendar …) und gelten
+ * dort auch fuer andere Bereiche; deshalb hebt dieser Block sie nur hier an.
+ * Gemessen mit .lmzdev/…/disposition-optimierungsplan-20261208/quelle/kleinschrift.mjs.
+ * ===================================================================== */
+html:root :is(.rt-disposition-page, section.rt-ops[aria-label="Arbeitsliste"]) :is(
+    .rt-table-head-cell,
+    .rt-table-sort-control > span,
+    .rt-selection-scope,
+    .rt-filter-field__label,
+    label.rt-ui-field-label,
+    .rt-table-meta,
+    .rt-table-record__meta,
+    .rt-table-record__eyebrow,
+    .rt-ui-badge[data-rt-size="sm"],
+    .ops-kicker,
+    .rt-table-row .rt-service-staffing__caption,
+    .rt-personnel-timeline-hours,
+    .rt-personnel-timeline-time,
+    .rt-personnel-timeline[data-timeline-zoom='week'] .rt-personnel-timeline-date,
+    .rt-timeline-day-attention,
+    .rt-shift-plan-distribution-count,
+    .rt-calendar-weekday,
+    .rt-calendar-chip,
+    .rt-calendar-chip__staff,
+    .rt-calendar-day-open,
+    .rt-calendar-day-total,
+    .rt-calendar-month-more,
+    .rt-calendar-period ~ small,
+    .rt-calendar-open-toggle > span,
+    .rt-shift-plan-timeline-zoom__button,
+    .rt-personnel-timeline[data-personnel-compact='true'] .rt-timeline-person-identity [title],
+    .rt-table-row [data-company-avatar]
+) {
+    font-size: var(--rt-text-meta) !important;
+}
+
+/* Bewusste Ausnahme: die Initialen in den ueberlappenden Besetzungskreisen
+ * (.rt-service-avatar, 24 px) bleiben klein. Bei 12 px laufen sie im Stapel
+ * ineinander; die Namen stehen im Tooltip und in der Detailansicht. */

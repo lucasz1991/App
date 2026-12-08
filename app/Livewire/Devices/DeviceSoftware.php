@@ -277,7 +277,7 @@ class DeviceSoftware extends Component
             'certificates' => $certificates, 'trustReady' => $trustReady, 'canManageTrust' => $canManageTrust,
             'packages' => $packages, 'states' => $states, 'profiles' => $profiles, 'devices' => $devices, 'assigning' => $assigning,
             'canManageDirectory' => $canManageDirectory, 'canAssign' => $canAssign,
-            'commandsEnabled' => app(DeviceManagementSettings::class)->productionCommandsEnabled(fresh: true),
+            'commandsEnabled' => app(DeviceManagementSettings::class)->desktopClientCommandsEnabled(fresh: true),
             'maxAttempts' => DeviceSoftwareService::MAX_ATTEMPTS,
         ])->layout('layouts.master');
     }

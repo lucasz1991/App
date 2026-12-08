@@ -20,6 +20,17 @@
             @endif
         @endif
         @if(!$proofShifts || $records->total() || $search !== '')
+        @php
+            // Leerzustand: ein Satz dazu, wie Einträge in dieser Liste entstehen.
+            $emptyText = match (true) {
+                $search !== '' => 'Keine Treffer für diese Suche.',
+                $tab === 'travel' && ! $personal => 'Noch keine Reisen. Mitarbeitende beantragen Reisen in ihrem persönlichen Bereich unter „Reisen“; die Anträge erscheinen hier zur Prüfung und Buchung.',
+                $tab === 'travel' => 'Noch keine Reisen. Über „Neu“ beantragen Sie eine Reise zu einer Ihrer Schichten.',
+                $tab === 'partners' && ! $personal => 'Noch keine Partneranfragen. Über „Neu“ fragen Sie für eine Schicht einen Partner an; die Anfrage erscheint danach hier.',
+                $tab === 'partners' => 'Noch keine Partneranfragen. Die Disposition legt sie an; sobald Sie beteiligt sind, erscheinen sie hier.',
+                default => 'Keine Vorgänge in dieser Ansicht.',
+            };
+        @endphp
         <x-tables.toolbar :title="$proofShifts ? 'Erfasste Belege' : $this::TABS[$tab]" id="operations-enhancement-filters">
             <x-slot:search>
                 @if(in_array($tab, ['proofs','travel','partners','imports']))
@@ -28,7 +39,7 @@
             </x-slot:search>
             <x-slot:bulk>@if(!($personal && $tab === 'partners') && !(!$personal && in_array($tab,['proofs','travel'])))<x-ui.buttons.button-basic mode="primary" type="button" wire:click="create">Neu</x-ui.buttons.button-basic>@endif</x-slot:bulk>
         </x-tables.toolbar>
-        <x-tables.table :columns="[['label'=>'Vorgang','key'=>'title'],['label'=>'Mitarbeiter','key'=>'user_id'],['label'=>'Status','key'=>'status'],['label'=>'Revision','key'=>'revision'],['label'=>'Aktion','key'=>'action']]" :items="$records" row-view="components.tables.rows.time.enhancement-row" empty="Keine Vorgänge in dieser Ansicht." />
+        <x-tables.table :columns="[['label'=>'Vorgang','key'=>'title'],['label'=>'Mitarbeiter','key'=>'user_id'],['label'=>'Status','key'=>'status'],['label'=>'Revision','key'=>'revision'],['label'=>'Aktion','key'=>'action']]" :items="$records" row-view="components.tables.rows.time.enhancement-row" :empty="$emptyText" />
         @if($records instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)<x-tables.pagination :paginator="$records" />@endif
         @endif
         @if($tab === 'costs')

@@ -3,12 +3,14 @@
         $icons = ['overview'=>'fa-compass','plan'=>'fa-clock','calendar'=>'fa-calendar','capacity'=>'fa-chart-bar','staff'=>'fa-users','tools'=>'fa-layer-group','logistics'=>'fa-route','board'=>'fa-tachometer-alt','cases'=>'fa-exclamation-triangle','transfers'=>'fa-exchange-alt'];
         $availableViews = $this->views();
         $compactLabels = ['overview'=>'Übersicht', 'capacity'=>'Kapazität', 'staff'=>'Personal', 'tools'=>'Werkzeuge', 'logistics'=>'Reisen'];
-        $options = collect($availableViews)->map(fn($label,$key)=>['value'=>$key,'label'=>$label,'icon'=>$icons[$key], 'compactLabel'=>$page === 'planning' ? ($compactLabels[$key] ?? null) : null])->values()->all();
+        // Zähler an den Reitern der Leitstelle: offene Störungen und Übernahmen, die auf Freigabe warten.
+        $viewCounts = $this->viewCounts();
+        $options = collect($availableViews)->map(fn($label,$key)=>['value'=>$key,'label'=>$label,'icon'=>$icons[$key], 'compactLabel'=>$page === 'planning' ? ($compactLabels[$key] ?? null) : null, 'count'=>$viewCounts[$key] ?? null, 'countLabel'=>'offen'])->values()->all();
     @endphp
     @if(!$embedded && $page === 'planning')
         <x-ui.navigation.area-menu id="resources-workspace-view" teleport="[data-area-menu-host]" label="Ressourcen & Kapazität" :options="$options" :value="$view" action="selectView" />
     @endif
-    @if(!$embedded && ($page !== 'shifts' || $view !== 'plan') && ($page !== 'planning' || count($this->sections()) > 1))<header class="ops-toolbar">
+    @if(!$embedded && ($page !== 'shifts' || $view !== 'plan') && ($page !== 'planning' || count($this->sections()) > 1))<header class="ops-toolbar" @if($page === 'duty') wire:poll.visible.30s @endif>
         @if($page !== 'planning')
             <x-ui.buttons.multi-toggle :options="$options" :value="$view" action="selectView" label="Ansicht wählen" />
         @endif
@@ -69,7 +71,7 @@
     @elseif($page === 'planning' && $view === 'staff' || $page === 'duty' && in_array($view,['cases','transfers'],true))
         <livewire:operations.workforce-planning :tab="$section" :embedded="true" :context="$context" :key="'hub-workforce-'.$section" />
     @elseif($page === 'planning' && $view === 'tools' && $section === 'variants')
-        <livewire:operations.plan-variants />
+        <livewire:operations.plan-variants :intro="true" :key="'hub-plan-variants'" />
     @elseif($page === 'planning' && in_array($view,['capacity','tools'],true))
         <livewire:operations.planning-enhancements :tab="$section" :embedded="true" :key="'hub-planning-'.$section" />
     @elseif($page === 'planning' && $view === 'logistics')

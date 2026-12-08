@@ -61,7 +61,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-BgepG80t.css",
+    "file": "assets/app-DmKG3j3h.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
@@ -99,7 +99,7 @@
     ]
   },
   "resources/js/admin-dashboard-motion.js": {
-    "file": "assets/admin-dashboard-motion-BLOugw-_.js",
+    "file": "assets/admin-dashboard-motion-CIw7Hcoi.js",
     "name": "admin-dashboard-motion",
     "src": "resources/js/admin-dashboard-motion.js",
     "isDynamicEntry": true,
@@ -110,7 +110,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DAymVJkI.js",
+    "file": "assets/app-BCLFpUIy.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,

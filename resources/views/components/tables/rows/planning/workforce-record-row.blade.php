@@ -13,11 +13,17 @@
 @case('due_at'){{ $item->due_at->setTimezone($item->timezone)->format('d.m.Y H:i') }}@break
 @case('submission_state'){{ ['submitted'=>'Eingereicht','open'=>'Offen','overdue'=>'Überfällig'][$item->submission_state] }}@break
 @case('offer')<p class="font-semibold">{{ $item->shift->title }}</p><p class="ops-muted">{{ $item->shift->starts_at->setTimezone($item->shift->timezone)->format('d.m.Y H:i') }} – {{ $item->shift->ends_at->setTimezone($item->shift->timezone)->format('d.m.Y H:i') }} · {{ $item->shift->role_name }} · {{ $item->shift->location_name }}</p>@break
-@case('offer_status')<p>{{ $item->expires_at->setTimezone(config('operations.display_timezone','Europe/Berlin'))->format('d.m.Y H:i') }}</p><p class="ops-muted">{{ $item->expires_at->isPast() ? 'Abgelaufen' : ['open'=>'Offen','filled'=>'Besetzt'][$item->status] }}</p>@break
+@case('offer_status')<p>{{ $item->expires_at->setTimezone(config('operations.display_timezone','Europe/Berlin'))->format('d.m.Y H:i') }}</p><p class="mt-1"><x-operations.status :value="$item->expires_at->isPast() && $item->status === 'open' ? 'expired' : $item->status"
+    :label="$item->status === 'filled' ? 'Besetzt' : ($item->expires_at->isPast() ? 'Abgelaufen' : 'Offen')"
+    :tone="$item->status === 'filled' ? 'green' : ($item->expires_at->isPast() ? 'slate' : 'blue')" /></p>@break
 @case('transfer')<p class="font-semibold">{{ $item->source->shift->title }}</p><p class="ops-muted">{{ $item->source->user->name }} → {{ $item->targetUser->name }}{{ $item->target_assignment_id ? ' · Tausch' : ' · Übergabe' }}</p>@break
-@case('transfer_status'){{ ['awaiting_target'=>'Zustimmung ausstehend','pending'=>'Freigabe ausstehend','approved'=>'Freigegeben','rejected'=>'Abgelehnt','declined'=>'Nicht angenommen','withdrawn'=>'Zurückgezogen'][$item->status] }}@break
+@case('transfer_status')<x-operations.status :value="$item->status"
+    :label="['awaiting_target'=>'Zustimmung ausstehend','pending'=>'Freigabe ausstehend','approved'=>'Freigegeben','rejected'=>'Abgelehnt','declined'=>'Nicht angenommen','withdrawn'=>'Zurückgezogen'][$item->status]"
+    :tone="match($item->status) { 'awaiting_target','pending' => 'amber', 'approved' => 'green', 'rejected','declined' => 'red', default => 'slate' }" />@break
 @case('case')<p class="font-semibold">{{ $item->shift->title }}</p><p class="ops-muted">{{ ['failure'=>'Ausfall','relief'=>'Ablösung','reserve'=>'Bereitschaft','callout'=>'Abruf'][$item->kind] }}</p>@break
-@case('case_status')<p>{{ $item->due_at->setTimezone(config('operations.display_timezone','Europe/Berlin'))->format('d.m.Y H:i') }}</p><p class="ops-muted">{{ ['open'=>'Offen','escalated'=>'Eskaliert','resolved'=>'Gelöst'][$item->status] }}{{ $item->due_at->isPast() && $item->status !== 'resolved' ? ' · Überfällig' : '' }}</p>@break
+@case('case_status')<p>{{ $item->due_at->setTimezone(config('operations.display_timezone','Europe/Berlin'))->format('d.m.Y H:i') }}</p><p class="mt-1 flex flex-wrap gap-1"><x-operations.status :value="$item->status"
+    :label="['open'=>'Offen','escalated'=>'Eskaliert','resolved'=>'Gelöst'][$item->status]"
+    :tone="match($item->status) { 'escalated' => 'red', 'resolved' => 'green', default => 'blue' }" />@if($item->due_at->isPast() && $item->status !== 'resolved')<x-operations.status value="overdue" tone="red" />@endif</p>@break
 @case('actions')
 <div class="ops-actions">
     @if($item instanceof \App\Models\EmployeeAvailability && $personal)<x-ui.buttons.button-basic type="button" wire:click="edit('wish',{{ $item->id }})">Bearbeiten</x-ui.buttons.button-basic>
