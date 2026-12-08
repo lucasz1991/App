@@ -593,6 +593,7 @@ class NavigationWorkflowStructureTest extends TestCase
         if ($admin) {
             $add('Kommunikation', 'Mailverwaltung', 'admin.mail-management', 'send');
             $add('Marketing', 'Motive', 'admin.marketing.creatives.index', 'image');
+            $add('Admin Dev Tools', 'UI Bibliothek', 'admin.dev-tools.ui-library', 'grid');
         } else {
             $add('Dokumente', 'Download-Center', 'files', 'download-cloud');
         }

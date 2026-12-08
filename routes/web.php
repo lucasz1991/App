@@ -62,6 +62,7 @@ use App\Http\Middleware\RedirectAdminWagonList;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\MailDocumentEditor;
 use App\Livewire\Admin\MailManagement;
+use App\Livewire\Admin\UiLibrary;
 use App\Livewire\Admin\Marketing\CreativeFiles as MarketingCreativeFiles;
 use App\Livewire\Admin\Marketing\CreativesIndex as MarketingCreativesIndex;
 use App\Livewire\Admin\OperationalPreview;
@@ -433,6 +434,8 @@ Route::middleware(['auth:sanctum', 'auth.status', config('jetstream.auth_session
         Route::get('/files', FileManager::class)->name('files');
         Route::get('/files/verbindlich', ManagedDocuments::class)->name('managed-documents');
         Route::get('/mails', MailManagement::class)->name('mail-management');
+        // Admin Dev Tools: Ueberblick ueber die Blade-Bausteine (nur lesend).
+        Route::get('/dev-tools/ui-bibliothek', UiLibrary::class)->name('dev-tools.ui-library');
         Route::get('/mail-vorlagen', MailDocumentEditor::class)->name('mail-documents.editor');
         Route::get('/mail-vorlagen/u2e-entwurf', OutlookUniversalDraftController::class)
             ->middleware('throttle:60,1')
