@@ -1,0 +1,463 @@
+/*
+ * Disposition · ein Kopf, eine Werkzeugzeile, Lageübersicht
+ *
+ *   1 · Beschriftete Reiter in der Kopfleiste (x-ui.navigation.area-menu mit .rt-area-menu--labelled)
+ *   2 · Die eine Werkzeugzeile im Seitenkopf: Suche, Filter-Marken, Stand, Zeitraum, Knöpfe
+ *   3 · Kennzahl-Kacheln (x-operations.kpis / x-operations.kpi)
+ *   4 · Lageübersicht: kompakte Zeilen, Restzeit, Spalte „Jetzt handeln“
+ *   5 · Telefon: Karten statt Zeilen, untere Navigation mit Zählern
+ *
+ * Farben: Flächen und Text kommen aus tokens.css, Statusfarben aus disposition-grunddesign.css.
+ * Für „Handlungsbedarf“ gibt es dort noch keine Variable – die Werte stehen deshalb einmal hier.
+ */
+:where(.rt-ops-lage, .rt-ops-toolrow, .rt-ops-toolrow__actions, .rt-ops-kpis, .rt-ops-act, .rt-ops-panel, .rt-ops-sections) {
+    --lage-danger: #c2172f;
+    --lage-danger-soft: #fdecef;
+    --lage-danger-line: color-mix(in srgb, var(--lage-danger) 34%, transparent);
+    --lage-neutral-soft: var(--rt-color-surface-muted);
+}
+html.dark :where(.rt-ops-lage, .rt-ops-toolrow, .rt-ops-toolrow__actions, .rt-ops-kpis, .rt-ops-act, .rt-ops-panel, .rt-ops-sections) {
+    --lage-danger: #ff8a9b;
+    --lage-danger-soft: #3a1620;
+}
+
+/* =====================================================================
+ * 1 · Beschriftete Reiter in der Kopfleiste
+ *     Bereiche mit bis zu drei Reitern (.rt-area-menu--few) zeigen die
+ *     Beschriftung ab 960 px, alle anderen ab 1280 px (Kurzform) und ab
+ *     1536 px ausgeschrieben. Darunter bleibt es bei Symbolen mit Tooltip.
+ * ===================================================================== */
+@media (min-width: 960px) {
+    .rt-area-menu--labelled.rt-area-menu--few.rt-multi-toggle[data-toggle-labels] .rt-multi-toggle__button.rt-ui-button {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 44px;
+        padding: 0 12px !important;
+        gap: 8px;
+    }
+    .rt-area-menu--labelled.rt-area-menu--few .rt-multi-toggle__label { display: inline; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+    .rt-area-menu--labelled.rt-area-menu--few .rt-multi-toggle__label--full { display: none; }
+    .rt-area-menu--labelled.rt-area-menu--few .rt-multi-toggle__label--compact { display: inline; }
+}
+@media (min-width: 1280px) {
+    .rt-area-menu--labelled.rt-multi-toggle[data-toggle-labels] .rt-multi-toggle__button.rt-ui-button {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 44px;
+        padding: 0 12px !important;
+        gap: 8px;
+    }
+    .rt-area-menu--labelled .rt-multi-toggle__label { display: inline; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+    .rt-area-menu--labelled .rt-multi-toggle__label--full { display: none; }
+    .rt-area-menu--labelled .rt-multi-toggle__label--compact { display: inline; }
+    .rt-area-menu--labelled.rt-area-menu--few .rt-multi-toggle__label--full { display: inline; }
+    .rt-area-menu--labelled.rt-area-menu--few .rt-multi-toggle__label--compact { display: none; }
+}
+@media (min-width: 1536px) {
+    .rt-area-menu--labelled .rt-multi-toggle__label--full { display: inline; }
+    .rt-area-menu--labelled .rt-multi-toggle__label--compact { display: none; }
+}
+/* Der Titel steht neben den Reitern und braucht dafür etwas mehr Platz als das Standardfeld. */
+@media (min-width: 960px) {
+    .rt-shell-topbar:has(.rt-area-menu--labelled) .rt-shell-page-title-host { max-width: 220px; }
+}
+/* Zähler am Reiter: auf dem aktiven (roten) Reiter weiß mit roter Zahl. Die Kopie liegt in der
+   bewegten Markierung (area-menu.js), weil die Markierung den Knopf darunter verdeckt. */
+.rt-area-menu--labelled .rt-area-menu__ink-item .rt-multi-toggle__count {
+    color: var(--rt-red, #e4002b);
+    background: #fff;
+}
+
+/* =====================================================================
+ * 2 · Die eine Werkzeugzeile im Seitenkopf
+ * ===================================================================== */
+.rt-ops-toolrow {
+    display: flex;
+    align-items: center;
+    gap: var(--rt-space-2);
+    width: 100%;
+    min-width: 0;
+}
+/* Die Tabellen-Werkzeugleiste trägt hier nur die Suche und setzt sie in den Seitenkopf. */
+.rt-ops-lage > .rt-ops-lage__toolbar { display: none; }
+[data-page-list-search]:has(> .rt-ops-toolrow) { width: 100%; min-width: 0; }
+.rt-ops-toolrow__search { flex: 0 1 300px; min-width: 168px; }
+.rt-ops-toolrow__search > * { margin: 0; }
+.rt-ops-toolrow__sections { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.rt-ops-toolrow__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--rt-space-2);
+    min-width: 0;
+}
+
+/* Filter-Marken mit Anzahl: filtern eine Liste, wechseln keine Ansicht. */
+.rt-ops-chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding-block: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.rt-ops-chips::-webkit-scrollbar { display: none; }
+/* In der einzeiligen Werkzeugzeile gibt zuerst die Suche Platz ab, die Marken bleiben vollständig lesbar. */
+@media (min-width: 1280px) { .rt-ops-toolrow > .rt-ops-chips { flex-shrink: 0; } }
+.rt-ops-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--rt-color-line-strong);
+    border-radius: var(--rt-radius-full);
+    background: var(--rt-color-surface);
+    color: var(--rt-color-text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+}
+.rt-ops-chip:hover { background: var(--rt-color-surface-muted); }
+.rt-ops-chip:focus-visible { outline: 2px solid var(--rt-color-accent); outline-offset: 2px; }
+.rt-ops-chip__count { color: var(--rt-color-muted); font-size: 12px; font-weight: 600; }
+.rt-ops-chip[aria-pressed='true'] {
+    border-color: var(--rt-color-accent);
+    background: color-mix(in srgb, var(--rt-color-accent) 9%, var(--rt-color-surface));
+    color: var(--rt-color-accent);
+}
+.rt-ops-chip[aria-pressed='true'] .rt-ops-chip__count { color: inherit; }
+.rt-ops-chips[aria-busy='true'] .rt-ops-chip { cursor: progress; }
+
+/* „Stand 17:20 Uhr“ – der grüne Punkt heißt: die Tafel lädt sich selbst nach. */
+.rt-ops-stand {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--rt-color-muted);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.rt-ops-stand__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--rt-color-success); }
+.rt-ops-stand[data-paused] .rt-ops-stand__dot { background: var(--rt-color-muted); opacity: .55; }
+.rt-ops-stand__detail { display: none; }
+@media (min-width: 1560px) { .rt-ops-stand__detail { display: inline; } }
+.rt-ops-stand[data-paused] .rt-ops-stand__detail { display: inline; }
+
+/* Knöpfe der Werkzeugzeile: ein Maß, Beschriftung neben dem Symbol. */
+.rt-ops-toolbutton.rt-ui-button { flex: none; gap: 8px; padding-inline: 12px; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.rt-ops-toolbutton__chevron { font-size: 10px; opacity: .7; }
+.rt-ops-toolbutton__label--short { display: none; }
+/* Taktgeber des Nachladens: unsichtbar und immer im Bild (siehe attention-center.blade.php). */
+.rt-ops-pulse { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; pointer-events: none; opacity: 0; }
+.rt-ops-lage > .rt-ops-pulse + * { margin-block-start: 0; }
+
+/* Unterbereiche einer Ansicht als beschriftete Reiter (Personalangebot). */
+.rt-ops-section-tabs.rt-multi-toggle { max-width: 100%; }
+
+/* =====================================================================
+ * 3 · Kennzahl-Kacheln
+ * ===================================================================== */
+.rt-ops-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: var(--rt-space-3);
+    min-width: 0;
+}
+.rt-ops-kpi {
+    --kpi-tone: var(--rt-color-muted);
+    --kpi-soft: var(--lage-neutral-soft);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 64px;
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+    background: var(--rt-color-surface);
+    color: var(--rt-color-text);
+    font: inherit;
+    text-align: left;
+}
+button.rt-ops-kpi { cursor: pointer; transition: border-color 140ms ease-out, box-shadow 140ms ease-out; }
+button.rt-ops-kpi:hover { border-color: var(--rt-color-line-strong); box-shadow: 0 1px 2px rgb(24 32 53 / .06); }
+button.rt-ops-kpi:focus-visible { outline: 2px solid var(--rt-color-accent); outline-offset: 2px; }
+.rt-ops-kpi[aria-pressed='true'] { border-color: var(--kpi-tone); box-shadow: inset 0 0 0 1px var(--kpi-tone); }
+.rt-ops-kpi[data-tone='red'] { --kpi-tone: var(--lage-danger); --kpi-soft: var(--lage-danger-soft); }
+.rt-ops-kpi[data-tone='amber'] { --kpi-tone: var(--rt-color-warning); --kpi-soft: var(--rt-color-warning-soft); }
+.rt-ops-kpi[data-tone='green'] { --kpi-tone: var(--rt-color-success); --kpi-soft: var(--rt-color-success-soft); }
+.rt-ops-kpi[data-tone='blue'] { --kpi-tone: var(--rt-color-info); --kpi-soft: var(--rt-color-info-soft); }
+.rt-ops-kpi[data-tone='slate'][aria-pressed='true'] { --kpi-tone: var(--rt-color-text); }
+.rt-ops-kpi__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--kpi-soft);
+    color: var(--kpi-tone);
+    font-size: 15px;
+}
+.rt-ops-kpi__body { display: grid; min-width: 0; gap: 1px; }
+.rt-ops-kpi__value { font-size: 22px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+.rt-ops-kpi__label { overflow: hidden; color: var(--rt-color-muted); font-size: 12px; font-weight: 500; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.rt-ops-kpi__label--short { display: none; }
+/* Handlungsbedarf: die Kachel färbt sich, sobald ihr Wert über null liegt. */
+.rt-ops-kpi[data-alert] { border-color: var(--lage-danger-line); background: var(--kpi-soft); }
+.rt-ops-kpi[data-alert] .rt-ops-kpi__value { color: var(--kpi-tone); }
+.rt-ops-kpi[data-alert] .rt-ops-kpi__icon { background: color-mix(in srgb, var(--kpi-tone) 14%, transparent); }
+.rt-ops-kpi[data-alert][data-tone='amber'] { border-color: var(--rt-color-warning-line); }
+
+/* =====================================================================
+ * 4 · Lageübersicht
+ * ===================================================================== */
+.rt-ops-lage { container-type: inline-size; }
+html:root section.rt-ops.ops-stack.rt-ops-lage { row-gap: var(--rt-space-3); }
+/* Der leere Rückmeldungs-Bereich erzeugt keinen eigenen Abstand. */
+html:root section.rt-ops.ops-stack.rt-ops-lage > div[aria-live]:not(:has(> :not([wire\:offline]), > [wire\:offline][style]:not([style*="none"]))) { display: none; }
+/* !important: das Grunddesign zieht das Element nach einem leeren Rückmeldungs-Bereich um einen Stapelabstand
+   nach oben. Hier ist der Bereich ausgeblendet, der Ausgleich würde den Inhalt unter den Seitenkopf schieben. */
+html:root section.rt-ops.ops-stack.rt-ops-lage > div[aria-live] + * { margin-block-start: 0 !important; }
+.rt-ops-lage__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--rt-space-4); align-items: start; min-width: 0; }
+.rt-ops-lage__main { display: grid; gap: var(--rt-space-3); min-width: 0; }
+@container (min-width: 1180px) {
+    .rt-ops-lage__grid[data-with-aside] { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+/* Mit der rechten Spalte bleiben den fünf Kennzahlen unter 1380 px zu wenig Platz für die lange Beschriftung. */
+@container (min-width: 1180px) and (max-width: 1379.98px) {
+    .rt-ops-lage__grid[data-with-aside] .rt-ops-kpi__label--full { display: none; }
+    .rt-ops-lage__grid[data-with-aside] .rt-ops-kpi__label--short { display: block; }
+}
+/* Tabelle und Blätterleiste sind ein Körper. */
+.rt-ops-lage__main > .rt-table-frame { margin-block: 0 !important; }
+.rt-ops-lage__main > .rt-table-frame + .rt-table-pagination { margin-block-start: calc(-1 * var(--rt-space-3)) !important; }
+.rt-ops-lage__note { margin: 0; color: var(--rt-color-muted); font-size: 12px; line-height: 1.4; }
+
+/* Kompakte Zeilen: zwei Textzeilen, Aktionen mit 40 px Zielhöhe, Zeile höchstens 60 px. */
+@media (min-width: 768px) {
+    .rt-ops-lage__table .rt-table-row { padding: 3px 12px !important; }
+    .rt-ops-lage__table .rt-table-head { padding: 0 12px !important; }
+    .rt-ops-lage__table .rt-table-head .rt-table-head-cell { padding-block: 8px !important; }
+    .rt-ops-lage__table .rt-ops-cell { padding-block: 4px !important; }
+    .rt-ops-lage__table .rt-table-row-grid { align-items: center; min-height: 48px; }
+    .rt-ops-lage__table .rt-ops-cell--actions { padding-block: 0 !important; }
+}
+.rt-ops-cell { font-size: 13px; line-height: 1.35; }
+.rt-ops-cell__primary { display: block; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rt-ops-cell__secondary { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.rt-ops-cell__phone-only { display: none; }
+.rt-ops-cell--state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rt-ops-cell__remaining { color: var(--rt-color-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rt-ops-cell__remaining[data-tone='red'] { color: var(--lage-danger); }
+.rt-ops-cell__remaining[data-tone='amber'] { color: var(--rt-color-warning); }
+.rt-ops-cell__actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.rt-ops-lage :is(.rt-ops-cell__actions, .rt-ops-act__actions) .rt-ui-button {
+    flex: none;
+    gap: 6px;
+    height: 40px !important; /* Größe „sm“ setzt 36 px mit !important – Ziele bleiben hier bei 40 px */
+    min-height: 40px !important;
+    padding-inline: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.rt-ops-lage__table .rt-table-head [role='columnheader']:last-child { text-align: right; }
+/* Zeile mit Handlungsbedarf: rote Kante links und getönte Fläche. */
+.rt-ops-lage__table .rt-table-row:has([data-duty-alert]) {
+    background: color-mix(in srgb, var(--lage-danger-soft) 62%, var(--rt-color-surface));
+    box-shadow: inset 3px 0 0 var(--lage-danger);
+}
+
+/* Spalte „Jetzt handeln“ */
+.rt-ops-act {
+    display: grid;
+    gap: var(--rt-space-2);
+    min-width: 0;
+    padding: var(--rt-space-4);
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md);
+    background: var(--rt-color-surface);
+}
+.rt-ops-act__head { display: flex; align-items: center; justify-content: space-between; gap: var(--rt-space-2); }
+.rt-ops-act__head h2 { margin: 0; color: var(--rt-color-text); font-size: 15px; font-weight: 600; line-height: 1.3; }
+.rt-ops-act__count { padding: 3px 10px; border-radius: var(--rt-radius-full); background: var(--lage-neutral-soft); color: var(--rt-color-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rt-ops-act__count[data-alert] { background: var(--lage-danger-soft); color: var(--lage-danger); }
+.rt-ops-act__item {
+    --act-tone: var(--rt-color-muted);
+    --act-soft: var(--lage-neutral-soft);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--rt-color-line);
+    border-radius: 10px;
+    box-shadow: inset 3px 0 0 var(--act-tone);
+}
+.rt-ops-act__item[data-tone='red'] { --act-tone: var(--lage-danger); --act-soft: var(--lage-danger-soft); }
+.rt-ops-act__item[data-tone='amber'] { --act-tone: var(--rt-color-warning); --act-soft: var(--rt-color-warning-soft); }
+.rt-ops-act__item[data-tone='blue'] { --act-tone: var(--rt-color-info); --act-soft: var(--rt-color-info-soft); }
+.rt-ops-act__icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--act-soft); color: var(--act-tone); font-size: 13px; }
+.rt-ops-act__text { display: grid; min-width: 0; gap: 1px; }
+.rt-ops-act__text strong { color: var(--rt-color-text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.rt-ops-act__text span { overflow: hidden; color: var(--rt-color-text); font-size: 13px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.rt-ops-act__text small { color: var(--act-tone); font-size: 12px; font-weight: 600; line-height: 1.35; }
+.rt-ops-act__actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 6px; }
+.rt-ops-act__empty { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--rt-color-muted); font-size: 13px; line-height: 1.45; }
+.rt-ops-act__empty > i { margin-top: 2px; color: var(--rt-color-success); }
+.rt-ops-act__more { margin: 0; color: var(--rt-color-muted); font-size: 12px; line-height: 1.4; }
+
+/* Seitenpanels der Leitstelle */
+/* ── Entscheiden im Seitenpanel der Arbeitsliste ───────────────────────────────────────────── */
+.rt-ops-decision__position { color: var(--rt-color-muted); font-size: 12px; font-weight: 600; }
+.rt-ops-decision__form { display: grid; gap: 8px; }
+.rt-ops-decision__duties { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--rt-color-text); font-size: 13px; line-height: 1.5; }
+.rt-ops-decision__duties li { padding-inline-start: 12px; border-inline-start: 2px solid var(--rt-color-warning-line, var(--rt-color-line-strong)); }
+.rt-ops-decision__error { margin: 0; color: var(--lage-danger); font-size: 13px; font-weight: 600; line-height: 1.5; }
+
+.rt-ops-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--panel-line, var(--rt-color-line));
+    border-radius: 10px;
+}
+.rt-ops-profile[data-active] { box-shadow: inset 3px 0 0 var(--rt-color-success); }
+.rt-ops-profile__text { display: grid; min-width: 0; gap: 2px; }
+.rt-ops-profile__text strong { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rt-ops-profile__text span { color: var(--panel-muted, var(--rt-color-muted)); font-size: 12px; }
+.rt-ops-panel__steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-ops-panel__steps .rt-ui-button, .rt-ops-profile .rt-ui-button { height: 40px !important; min-height: 40px !important; }
+.rt-ops-panel__meta .rt-ops-cell__remaining { margin-inline-start: 8px; }
+
+/* =====================================================================
+ * 5 · Telefon und schmale Fenster
+ * ===================================================================== */
+@media (max-width: 1023.98px) {
+    /* Zwischen Telefon und Schreibtisch: Suche und Marken oben, Knöpfe rechts daneben. */
+    .rt-ops-toolbutton--period .rt-ops-toolbutton__chevron { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1279.98px) {
+    /* Tablet und schmale Fenster: Suche und Knöpfe in Zeile 1, die Filter-Marken in voller Breite darunter –
+       in einer Zeile würden Marken und Suche abgeschnitten.
+       !important: die Hilfsklassen am Kopf (grid/flex, gap) kommen aus dem Legacy-Tailwind mit !important. */
+    .rt-page-header--compact[data-page-header]:has([data-ops-toolrow]) {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center;
+        gap: 8px !important;
+    }
+    .rt-page-header--compact:has([data-ops-toolrow]) :is(.rt-page-header-primary, [data-page-header-search], [data-page-list-search], [data-ops-toolrow]) {
+        display: contents !important;
+    }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolrow__search { order: 1; flex: 1 1 220px; max-width: 420px; }
+    .rt-page-header--compact:has([data-ops-toolrow]) [data-page-header-actions] { order: 2; flex: none; margin-inline-start: auto; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-chips { order: 3; flex: 1 1 100%; }
+}
+@media (min-width: 768px) and (max-width: 1023.98px) {
+    /* Fünf Kennzahlen nebeneinander: die Kurzbeschriftung passt, die lange würde abgeschnitten. */
+    .rt-ops-kpi__label--full { display: none; }
+    .rt-ops-kpi__label--short { display: block; }
+}
+@media (max-width: 767.98px) {
+    /* Seitenkopf: Zeile 1 Suche + Zeitraum + Knöpfe, Zeile 2 Marken + Stand. */
+    /* !important: die Hilfsklassen am Kopf (flex, gap-3) kommen aus dem Legacy-Tailwind mit !important. */
+    .rt-page-header--compact[data-page-header]:has([data-ops-toolrow]) {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center;
+        gap: 6px !important;
+        /* Die Suche steht hier offen in der Zeile; der Platz für die ausgeklappte Kopf-Suche (shell.css) entfällt. */
+        padding-bottom: 0 !important;
+    }
+    .rt-page-header--compact:has([data-ops-toolrow]) :is(.rt-page-header-primary, [data-page-header-search], [data-page-list-search], [data-ops-toolrow], [data-page-header-actions], [data-page-header-action-list], [data-ops-toolrow-actions]) {
+        display: contents !important;
+    }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolrow__search { order: 1; flex: 1 1 104px; min-width: 0; }
+    .rt-page-header--compact:has([data-ops-toolrow]) [data-duty-period-control] { order: 2; flex: none; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolbutton { order: 3; }
+    .rt-page-header--compact:has([data-ops-toolrow]) [data-page-info-button] { order: 4; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-chips { order: 5; flex: 1 1 calc(100% - 120px); }
+    .rt-page-header--compact:has([data-ops-toolrow]):not(:has(.rt-ops-stand)) .rt-ops-chips { flex-basis: 100%; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolbutton--period { padding-inline: 10px; }
+    .rt-ops-toolbutton__label--full { display: none; }
+    .rt-ops-toolbutton__label--short { display: inline; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-stand { order: 6; margin-inline-start: auto; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-stand__detail { display: none; }
+    /* Knöpfe neben der Suche: nur das Symbol, der Name steht im Tooltip und für Screenreader im Knopf. */
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolbutton:not(.rt-ops-toolbutton--period) { width: 44px; min-width: 44px; padding-inline: 0; justify-content: center; }
+    .rt-page-header--compact:has([data-ops-toolrow]) .rt-ops-toolbutton:not(.rt-ops-toolbutton--period) .rt-ops-toolbutton__label {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    .rt-ops-toolbutton--period .rt-ops-toolbutton__chevron { display: none; }
+
+    /* Kennzahlen: eine Reihe, Kurzbeschriftung, ohne Symbol. */
+    .rt-ops-kpis { grid-template-columns: none; grid-auto-columns: minmax(64px, 1fr); grid-auto-flow: column; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .rt-ops-kpis::-webkit-scrollbar { display: none; }
+    .rt-ops-kpi { min-height: 58px; padding: 8px; align-items: flex-start; }
+    .rt-ops-kpi__icon { display: none; }
+    .rt-ops-kpi__value { font-size: 20px; }
+    .rt-ops-kpi__label { overflow: visible; font-size: 11px; line-height: 1.25; white-space: normal; }
+    .rt-ops-kpi__label--full { display: none; }
+    .rt-ops-kpi__label--short { display: block; }
+
+    /* Dienste als kompakte Karten: Name und Stand oben, Dienst mit Zeiten und Restzeit darunter. */
+    .rt-ops-lage__table.rt-table-frame { background: transparent !important; box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important; }
+    .rt-ops-lage__table :is(.rt-table-body, .rt-table-body > [data-list-pagination-content]) { display: grid; gap: 8px; }
+    .rt-ops-lage__table .rt-table-row {
+        padding: 10px 12px !important;
+        border: 1px solid var(--rt-color-line) !important;
+        border-radius: var(--rt-radius-md) !important;
+        background: var(--rt-color-surface);
+    }
+    .rt-ops-lage__table .rt-table-row-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px !important; align-items: center; }
+    .rt-ops-lage__table .rt-ops-cell { padding: 0 !important; }
+    /* !important: die Tabelle legt am Telefon jede Zelle über die volle Breite. */
+    .rt-ops-lage__table .rt-ops-cell--duty,
+    .rt-ops-lage__table .rt-ops-cell--work_item { grid-column: 1 / 2 !important; grid-row: 1; }
+    .rt-ops-lage__table .rt-ops-cell--period,
+    .rt-ops-lage__table .rt-ops-cell--deadline { grid-column: 1 / 2 !important; grid-row: 2; color: var(--rt-color-muted); font-size: 12px; }
+    .rt-ops-lage__table .rt-ops-cell--state,
+    .rt-ops-lage__table .rt-ops-cell--status { display: flex; grid-column: 2 / 3 !important; grid-row: 1 / span 2; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: center; gap: 4px; }
+    .rt-ops-lage__table .rt-ops-cell--actions { grid-column: 1 / -1 !important; grid-row: 3; }
+    .rt-ops-lage__table .rt-ops-cell--deadline .rt-ops-cell__secondary { display: inline; margin-inline-start: 6px; }
+    .rt-ops-lage__table .rt-ops-cell--actions:not(:has(.rt-ui-button, a)) { display: none; }
+    .rt-ops-lage__table .rt-ops-cell--actions .rt-ops-cell__actions { justify-content: flex-start; margin-top: 6px; }
+    .rt-ops-lage__table .rt-ops-cell--duty .rt-ops-cell__secondary { display: none; }
+    .rt-ops-lage__table .rt-ops-cell__phone-only { display: inline; }
+    /* Am Telefon öffnet der Tipp auf die Karte die Details – der Knopf entfällt. */
+    .rt-ops-lage__table .rt-table-row:not(:has([data-duty-alert])) .rt-ops-cell--actions:has([wire\:click^='openDuty']) { display: none; }
+    .rt-ops-lage__note { display: none; }
+
+    /* Untere Navigation: Zähler als Punkt am Symbol. */
+    .rt-area-menu--labelled.rt-multi-toggle[data-toggle-labels] .rt-multi-toggle__button.rt-ui-button { position: relative; max-width: 96px; }
+    .rt-area-menu--labelled .rt-multi-toggle__label--full { display: none; }
+    .rt-area-menu--labelled .rt-multi-toggle__label--compact { display: block; }
+    .rt-area-menu--labelled :is(.rt-multi-toggle__button, .rt-area-menu__ink-item) > .rt-multi-toggle__count {
+        position: absolute;
+        top: 1px;
+        left: calc(50% + 5px);
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border: 0;
+        color: #fff;
+        background: var(--rt-red, #e4002b);
+        font-size: 11px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .rt-ops-chip, button.rt-ops-kpi { transition: none; }
+}

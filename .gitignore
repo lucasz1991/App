@@ -37,6 +37,7 @@ Homestead.json
 !/tests/Feature/OperationsPageIntegrationTest.php
 !/tests/Feature/CaseWorkspaceTest.php
 !/tests/Feature/DispositionPageHeaderTest.php
+!/tests/Feature/PlanningCapacityOverviewTest.php
 !/tests/Feature/CustomerWorkspaceTest.php
 !/tests/Feature/PersonnelPageWorkspaceTest.php
 !/tests/Feature/LexwarePayrollWorkflowTest.php

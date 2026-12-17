@@ -60,6 +60,12 @@
 @import './page-header.css';
 /* Grunddesign der Disposition: muss nach allen Modul-Stylesheets stehen. */
 @import './disposition-grunddesign.css';
+/* Ein Kopf, eine Werkzeugzeile, Lageübersicht: baut auf den Tokens des Grunddesigns auf. */
+@import './disposition-lage.css';
+@import './disposition-ressourcen.css';
+@import './disposition-entscheiden.css';
+@import './disposition-fenster.css';
+@import './disposition-fenster-eingang.css';
 
 @tailwind base;
 @tailwind components;

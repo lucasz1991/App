@@ -112,4 +112,36 @@ class DispositionSharedSelectTest extends TestCase
         $this->assertStringContainsString('Noch keine Partneranfragen. Über „Neu“ fragen Sie für eine Schicht einen Partner an', $view);
         $this->assertStringContainsString("\$search !== '' => 'Keine Treffer für diese Suche.'", $view);
     }
+
+
+    public function test_disposition_forms_share_sections_the_footer_and_the_collapsed_timezone(): void
+    {
+        // Phase 6: ein Formularaufbau – Abschnitte mit Überschrift, Fuß mit „Abbrechen“ und „Speichern“ (Hauptknopf zuletzt).
+        $orders = file_get_contents(resource_path('views/livewire/operations/orders.blade.php'));
+        $this->assertSame(4, substr_count($orders, '<fieldset class="rt-fenster-form__section">'));
+        foreach (['Auftrag', 'Zeitraum &amp; Umfang', 'Einsatzort', 'Beschreibung &amp; Hinweise'] as $legend) {
+            $this->assertStringContainsString('<legend class="rt-fenster-form__legend">'.$legend, $orders);
+        }
+        // Die Reihenfolge der Felder bleibt: Kunde vor Beginn vor Einsatzort vor Beschreibung.
+        $positions = array_map(fn (string $id): int => (int) strpos($orders, 'id="'.$id.'"'), ['order-customer', 'order-title', 'order-start', 'order-priority', 'order-location-name', 'order-country', 'order-description', 'order-notes']);
+        $sorted = $positions;
+        sort($sorted);
+        $this->assertSame($sorted, $positions);
+        $this->assertNotContains(0, $positions);
+
+        $demands = file_get_contents(resource_path('views/livewire/operations/order-demands.blade.php'));
+        $communications = file_get_contents(resource_path('views/livewire/operations/customer-communications.blade.php'));
+        foreach (['orders' => $orders, 'demands' => $demands, 'communications' => $communications] as $name => $view) {
+            $footer = substr($view, (int) strpos($view, 'footer'));
+            $this->assertMatchesRegularExpression('/>Abbrechen<\/x-ui\.buttons\.button-basic>\s*<x-ui\.buttons\.button-basic[^>]*mode="primary"[^>]*>(?:(?!<\/x-ui\.buttons\.button-basic>).)*Speichern\s*<\/x-ui\.buttons\.button-basic>/s', $footer, $name);
+        }
+        $this->assertStringNotContainsString('Bedarf speichern', $demands);
+        $this->assertStringNotContainsString('>Protokollieren<', $communications);
+
+        // „Zeitzone“ steht eingeklappt unter „Weitere Angaben“ und klappt bei einem Fehler auf.
+        foreach ([$demands, $communications] as $view) {
+            $this->assertMatchesRegularExpression('/<details class="rt-fenster-more ops-full" @if\(\$errors->has\(\'form\.timezone\'\)[^\n]*\) open @endif>\s*<summary>Weitere Angaben <span>· \{\{ \$form\[\'timezone\'\] \?\? \'\' \}\}<\/span><\/summary>\s*<div class="rt-fenster-more__grid">\s*<x-operations\.field label="Zeitzone" model="form\.timezone" required/', $view);
+            $this->assertSame(1, substr_count($view, 'label="Zeitzone"'));
+        }
+    }
 }

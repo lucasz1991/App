@@ -1,6 +1,6 @@
 @section('title', $pageTitle)
 {{-- Frame and host per page come from OperationsPages::definitions(). --}}
-<x-ui.page :embedded="$definition['embedded'] ?? false" :title="$pageTitle" :header-variant="$definition['header'] ?? 'default'" :auto-intro="false" :title-in-topbar="$definition['topbar_title'] ?? false" :show-back="$definition['back'] ?? true" content-class="rt-ops ops-stack" :class="$definition['class'] ?? ''">
+<x-ui.page :embedded="$definition['embedded'] ?? false" :title="$pageTitle" :header-variant="$definition['header'] ?? 'default'" :auto-intro="false" :title-in-topbar="$definition['topbar_title'] ?? false" :show-back="$definition['back'] ?? true" :back-url="$workListUrl" :back-label="$workListUrl ? 'Zurück zur Arbeitsliste' : null" content-class="rt-ops ops-stack" :class="$definition['class'] ?? ''">
     @if($page === 'shifts')
         <x-slot:actions><x-operations.create-action :page="$page" :view="$initialView" /></x-slot:actions>
     @endif

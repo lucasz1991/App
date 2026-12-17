@@ -299,4 +299,19 @@ class DistributionWorkbenchUiTest extends TestCase
         $this->assertStringContainsString('[data-page-live-content]:has(.rt-shift-plan), .rt-shift-plan { row-gap: 0; }', $css);
         $this->assertStringContainsString('.rt-shift-plan .rt-staff-timeline-layout { row-gap: 0; }', $css);
     }
+
+    public function test_footer_is_an_obstacle_for_the_floating_launchers_instead_of_reserving_space_for_them(): void
+    {
+        // Phase 6: Assistent und Chat rücken über die Fußleiste (Ausweichlogik der Knopfleiste), statt sie zu überdecken.
+        $footers = $this->xpath($this->panel()->html())->query('//footer[contains(concat(" ", normalize-space(@class), " "), " rt-shift-distribution__footer ")]');
+        $this->assertSame(1, $footers->length);
+        $footer = $footers->item(0);
+        $this->assertTrue($footer->hasAttribute('data-floating-launcher-obstacle'));
+        $this->assertStringContainsString('[data-floating-launcher-obstacle]', file_get_contents(resource_path('views/components/ui/floating/launcher-group.blade.php')));
+
+        $styles = file_get_contents(resource_path('css/disposition-fenster.css'));
+        $this->assertMatchesRegularExpression('/\.rt-shift-distribution__footer\[data-floating-launcher-obstacle\] \{\s*padding-right: 8px;/', $styles);
+        // Im dunklen Design bleibt kein Assistent-Knopf weiß.
+        $this->assertMatchesRegularExpression('/html\.dark :is\(\.rt-ai-assist__launcher, \.rt-chatbot__pet-launcher\) \{\s*--rt-floating-surface: #17212d;/', $styles);
+    }
 }

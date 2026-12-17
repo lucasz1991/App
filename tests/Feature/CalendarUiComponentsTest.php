@@ -207,6 +207,48 @@ class CalendarUiComponentsTest extends TestCase
         Livewire::actingAs($admin)->test(Calendar::class)->call('openDetails', 999999);
     }
 
+    public function test_shift_side_panel_shares_the_window_scaffold_of_the_shift_plan(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = $this->order($admin);
+        $shift = $this->shift($order, $admin, 'Gerüst Panel', ['required_staff' => 2]);
+        ShiftAssignment::create(['shift_id' => $shift->id, 'user_id' => User::factory()->create(['role' => 'staff', 'name' => 'Ida Weber'])->id, 'status' => 'requested', 'assigned_by' => $admin->id]);
+        $html = Livewire::actingAs($admin)->test(Calendar::class)->call('openDetails', $shift->id)->html();
+        $document = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $xpath = new \DOMXPath($document);
+        $detail = $xpath->query('//*[@data-calendar-shift-panel]//*[@data-panel-mode="detail"]')->item(0);
+        $this->assertNotNull($detail);
+
+        // Kopf wie im Schichtplan: Art, Titel, Kennzeile, Status – als Aktion nur „Schließen“.
+        $header = $xpath->query('.//header[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__header--keyed ")]', $detail)->item(0);
+        $this->assertNotNull($header);
+        $this->assertSame('Schicht', trim($xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__eyebrow ")]', $header)->item(0)->textContent));
+        $this->assertSame(0, $xpath->query('.//*[@*[name()="wire:click"]]', $header)->length);
+
+        // Dieselben Reiter und dieselbe Übersicht: Besetzung mit Namen und Stand zuerst, Zeit & Ort als Text.
+        $this->assertSame(['overview', 'staffing'], array_map(fn ($tab) => $tab->getAttribute('data-panel-tab'), iterator_to_array($xpath->query('.//*[@role="tablist"]/*[@role="tab"]', $detail))));
+        $overview = $xpath->query('.//*[@data-panel-section="overview"]', $detail)->item(0);
+        $groups = $xpath->query('./section', $overview);
+        $this->assertTrue($groups->item(0)->hasAttribute('data-shift-overview-crew'));
+        $this->assertTrue($groups->item(1)->hasAttribute('data-shift-overview-when-where'));
+        $crew = preg_replace('/\s+/', ' ', $groups->item(0)->textContent);
+        $this->assertStringContainsString('Ida Weber', $crew);
+        $this->assertStringContainsString('angefragt · Antwort offen', $crew);
+        $this->assertStringContainsString('1 Platz offen', $crew);
+        $this->assertSame(0, $xpath->query('.//figure[contains(concat(" ", normalize-space(@class), " "), " rt-event-mini-calendar ")]', $overview)->length);
+        $this->assertSame(1, $xpath->query('.//details[@data-shift-detail-map and not(@open)]', $overview)->length);
+
+        // Fuß: Im Kalender wird nicht bearbeitet – die Hauptaktion führt beschriftet in den Schichtplan.
+        $actions = $xpath->query('.//footer[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__footer--linked ")]/*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__footer-actions ")]/*[@data-calendar-panel-plan]', $detail);
+        $this->assertSame(1, $actions->length);
+        $this->assertSame('Im Schichtplan bearbeiten', trim($actions->item(0)->textContent));
+        $this->assertStringContainsString('rt-ui-button-primary', $actions->item(0)->getAttribute('class'));
+    }
+
     #[DataProvider('berlinClockChangeDates')]
     public function test_calendar_day_preserves_real_utc_boundaries_at_clock_changes(string $date, string $fromUtc, string $untilUtc): void
     {

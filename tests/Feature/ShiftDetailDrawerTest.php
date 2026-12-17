@@ -213,12 +213,12 @@ class ShiftDetailDrawerTest extends TestCase
             ->assertHasNoErrors();
     }
 
-    public function test_overview_reuses_calendar_and_map_for_the_selected_shift_in_display_timezone(): void
+    public function test_overview_states_time_and_place_as_text_in_display_timezone_and_keeps_the_map_collapsed(): void
     {
         $this->shift->update([
             // The UTC date is still the 12th, while the complete shift falls on the 13th in Berlin.
             'starts_at' => CarbonImmutable::parse('2027-05-12 22:30:00', 'UTC'),
-            'ends_at' => CarbonImmutable::parse('2027-05-13 22:00:00', 'UTC'),
+            'ends_at' => CarbonImmutable::parse('2027-05-13 21:30:00', 'UTC'),
             'location_name' => null,
         ]);
         $this->shift->order->update(['location_name' => 'Betriebshof', 'city' => 'München', 'country' => 'DE']);
@@ -229,15 +229,94 @@ class ShiftDetailDrawerTest extends TestCase
         $xpath = $this->panelXPath($component->html());
         $overview = $xpath->query('//*[@data-panel-mode="detail"]//*[@data-panel-section="overview"]')->item(0);
         $this->assertNotNull($overview);
-        $previews = $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__previews ")]', $overview)->item(0);
-        $this->assertNotNull($previews);
-        $this->assertSame(1, $xpath->query('.//figure[contains(concat(" ", normalize-space(@class), " "), " rt-event-mini-calendar ")]', $previews)->length);
-        $selectedDays = $xpath->query('.//*[@data-date and contains(concat(" ", normalize-space(@class), " "), " is-selected ")]', $previews);
-        $this->assertCount(1, $selectedDays);
-        $this->assertSame('2027-05-13', $selectedDays->item(0)->getAttribute('data-date'));
-        $this->assertSame(1, $xpath->query('.//figure[@data-map-state="located"]//*[@data-location-marker]', $previews)->length);
-        $this->assertStringContainsString('München', $previews->textContent);
-        $this->assertStringContainsString('Stadtmitte · ungefähr', $previews->textContent);
+
+        // Phase 6: Zeit und Ort stehen als zwei Textzeilen da – kein Monatskalender mehr in der Übersicht.
+        $this->assertSame(0, $xpath->query('.//figure[contains(concat(" ", normalize-space(@class), " "), " rt-event-mini-calendar ")]', $overview)->length);
+        $whenWhere = $xpath->query('.//*[@data-shift-overview-when-where]', $overview)->item(0);
+        $this->assertNotNull($whenWhere);
+        $time = $xpath->query('.//time[@data-shift-overview-time]', $whenWhere)->item(0);
+        $this->assertNotNull($time);
+        $this->assertStringContainsString('13.05.2027 · 00:30–23:30', $time->textContent);
+        $this->assertStringNotContainsString('12.05.2027', $whenWhere->textContent);
+        $this->assertStringContainsString('23 Std.', $whenWhere->textContent);
+        $place = $xpath->query('.//*[@data-shift-overview-place]', $whenWhere)->item(0);
+        $this->assertNotNull($place);
+        $this->assertSame('Betriebshof', trim($place->textContent));
+        $this->assertStringContainsString('München', $whenWhere->textContent);
+        $this->assertStringContainsString('Stadtmitte · ungefähr', $whenWhere->textContent);
+
+        // Die Karte bleibt erreichbar, aber eingeklappt.
+        $map = $xpath->query('.//details[@data-shift-detail-map]', $whenWhere)->item(0);
+        $this->assertNotNull($map);
+        $this->assertFalse($map->hasAttribute('open'));
+        $this->assertStringContainsString('Karte anzeigen', $xpath->query('./summary', $map)->item(0)->textContent);
+        $this->assertSame(1, $xpath->query('.//figure[@data-map-state="located"]//*[@data-location-marker]', $map)->length);
+    }
+
+    public function test_overview_lists_the_crew_first_with_names_and_response_state(): void
+    {
+        $this->shift->update(['required_staff' => 3]);
+        $confirmed = User::factory()->create(['name' => 'Carla Bestätigt', 'role' => 'staff', 'status' => true]);
+        $requested = User::factory()->create(['name' => 'Rolf Angefragt', 'role' => 'staff', 'status' => true]);
+        $declined = User::factory()->create(['name' => 'Dora Abgelehnt', 'role' => 'staff', 'status' => true]);
+        $respondedAt = CarbonImmutable::parse('2027-05-10 14:12:00');
+        ShiftAssignment::create(['shift_id' => $this->shift->id, 'user_id' => $requested->id, 'status' => 'requested', 'assigned_by' => $this->admin->id]);
+        ShiftAssignment::create(['shift_id' => $this->shift->id, 'user_id' => $confirmed->id, 'status' => 'confirmed', 'assigned_by' => $this->admin->id, 'responded_at' => $respondedAt]);
+        ShiftAssignment::create(['shift_id' => $this->shift->id, 'user_id' => $declined->id, 'status' => 'declined', 'assigned_by' => $this->admin->id]);
+
+        $component = Livewire::actingAs($this->admin)->test(ShiftManagement::class)->call('openDetails', $this->shift->id);
+        $xpath = $this->panelXPath($component->html());
+        $overview = $xpath->query('//*[@data-panel-mode="detail"]//*[@data-panel-section="overview"]')->item(0);
+        $this->assertNotNull($overview);
+
+        // Die Besetzung ist der erste Abschnitt der Übersicht, vor Zeit & Ort und Auftrag.
+        $groups = $xpath->query('./section', $overview);
+        $this->assertTrue($groups->item(0)->hasAttribute('data-shift-overview-crew'));
+        $this->assertTrue($groups->item(1)->hasAttribute('data-shift-overview-when-where'));
+        $this->assertTrue($groups->item(2)->hasAttribute('data-shift-parent-context'));
+
+        $crew = $groups->item(0);
+        $text = preg_replace('/\s+/', ' ', $crew->textContent);
+        $this->assertStringContainsString('2 von 3 eingeplant', $text);
+        $people = $xpath->query('.//li[@data-state]', $crew);
+        $this->assertSame(['confirmed', 'requested', 'open'], array_map(fn ($node) => $node->getAttribute('data-state'), iterator_to_array($people)));
+        // Stand der Antwort mit Zeitpunkt in der Anzeige-Zeitzone.
+        $shown = $respondedAt->setTimezone('Europe/Berlin');
+        $this->assertStringContainsString('Carla Bestätigt', $people->item(0)->textContent);
+        $this->assertStringContainsString('bestätigt am '.$shown->format('d.m.').' um '.$shown->format('H:i'), $people->item(0)->textContent);
+        $this->assertStringContainsString('Rolf Angefragt', $people->item(1)->textContent);
+        $this->assertStringContainsString('angefragt · Antwort offen', $people->item(1)->textContent);
+        $this->assertStringContainsString('1 Platz offen', $people->item(2)->textContent);
+        // Abgelehnte belegen keinen Platz – sie stehen im Reiter Besetzung, nicht in der Übersicht.
+        $this->assertStringNotContainsString('Dora Abgelehnt', $text);
+        $this->assertSame(1, $xpath->query('.//button[@data-shift-overview-staffing]', $crew)->length);
+    }
+
+    public function test_detail_footer_carries_the_labelled_edit_action_and_the_header_only_closes(): void
+    {
+        $component = Livewire::actingAs($this->admin)->test(ShiftManagement::class)->call('openDetails', $this->shift->id);
+        $xpath = $this->panelXPath($component->html());
+        $detail = $xpath->query('//*[@data-panel-mode="detail"]')->item(0);
+        $this->assertNotNull($detail);
+
+        // Kopf: Art als Kennwort, Kennzeile und Status; als Aktion nur „Schließen“.
+        $header = $xpath->query('.//header[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__header--keyed ")]', $detail)->item(0);
+        $this->assertNotNull($header);
+        $this->assertSame('Schicht', trim($xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__eyebrow ")]', $header)->item(0)->textContent));
+        $this->assertSame(1, $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__keyline ")]', $header)->length);
+        $this->assertSame(1, $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__status ")]', $header)->length);
+        $this->assertSame(0, $xpath->query('.//*[@data-shift-detail-edit]', $header)->length);
+        $this->assertSame(1, $xpath->query('.//button[@data-dialog-close]', $header)->length);
+
+        // Fuß: „Bearbeiten“ als beschrifteter Hauptknopf, ganz rechts.
+        $actions = $xpath->query('.//footer[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__footer--linked ")]/*[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__footer-actions ")]', $detail)->item(0);
+        $this->assertNotNull($actions);
+        $buttons = $xpath->query('./button', $actions);
+        $edit = $buttons->item($buttons->length - 1);
+        $this->assertTrue($edit->hasAttribute('data-shift-detail-edit'));
+        $this->assertSame('editShift('.$this->shift->id.')', $edit->getAttribute('wire:click'));
+        $this->assertSame('Bearbeiten', trim($edit->textContent));
+        $this->assertSame('Schließen', trim($buttons->item($buttons->length - 2)->textContent));
     }
 
     public function test_overview_does_not_invent_a_map_marker_for_an_unknown_shift_location(): void
@@ -309,7 +388,9 @@ class ShiftDetailDrawerTest extends TestCase
             'data-shift-parent-order-link' => ['view' => 'orders', 'section' => 'overview', 'order' => $order->id],
             'data-shift-parent-shifts-link' => ['view' => 'shifts', 'section' => 'plan', 'order' => $order->id],
         ] as $attribute => $parameters) {
-            $link = $xpath->query('.//a[@'.$attribute.']', $context)->item(0);
+            // Phase 6: Verweise stehen im Fuß des Fensters (links), nicht mehr im Auftragsblock.
+            $this->assertSame(0, $xpath->query('.//a', $context)->length);
+            $link = $xpath->query('//*[@data-panel-mode="detail"]//footer//nav[contains(concat(" ", normalize-space(@class), " "), " rt-ops-panel__footer-links ")]//a[@'.$attribute.']')->item(0);
             $this->assertNotNull($link);
             $this->assertSame(OperationsPages::url('cases', $parameters), $link->getAttribute('href'));
             $this->assertTrue($link->hasAttribute('wire:navigate'));
@@ -325,6 +406,7 @@ class ShiftDetailDrawerTest extends TestCase
         $this->assertNotNull($context);
         $this->assertStringContainsString('Korridorleistung', $context->textContent);
         $this->assertSame(0, $xpath->query('.//a', $context)->length);
+        $this->assertSame(0, $xpath->query('//*[@data-panel-mode="detail"]//footer//a')->length);
 
         (require database_path('migrations/2026_09_15_190000_create_operations_workflow_tables.php'))->up();
         $this->shift->order->delete();
@@ -335,6 +417,7 @@ class ShiftDetailDrawerTest extends TestCase
         $this->assertNotNull($context);
         $this->assertStringContainsString('Zugehöriger Auftrag nicht verfügbar.', $context->textContent);
         $this->assertSame(0, $xpath->query('.//a', $context)->length);
+        $this->assertSame(0, $xpath->query('//*[@data-panel-mode="detail"]//footer//a')->length);
         $this->assertStringNotContainsString('Schichten insgesamt', $context->textContent);
     }
 

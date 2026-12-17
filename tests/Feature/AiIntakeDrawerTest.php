@@ -696,4 +696,66 @@ class AiIntakeDrawerTest extends TestCase
         $this->assertSame('ready', $source->fresh()->status);
         $this->assertNoExternalEffects();
     }
+
+    public function test_drawer_uses_the_shared_panel_scaffold_with_the_primary_action_last(): void
+    {
+        $source = $this->twoPositionSource();
+        $dom = $this->dom($this->drawer($source)->html());
+        $window = $dom->query('//*[@data-ops-panel]/*[@data-fenster="eingang"]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $window);
+        // Kopf im gemeinsamen Gerüst: Art, Titel, Kennzeile, Status – kein eigener Dialogkopf mehr.
+        $this->assertSame(0, $dom->query('//*[contains(@class,"rt-modal-header")][.//*[@data-intake-drawer-heading]]')->length);
+        $this->assertSame(0, $dom->query('//*[contains(@class,"rt-intake-drawer__context")]')->length);
+        $header = $dom->query('./header[contains(@class,"rt-ops-panel__header--keyed")]', $window)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $header);
+        $this->assertSame('Eingang', trim($dom->evaluate('string(.//*[contains(@class,"rt-ops-panel__eyebrow")])', $header)));
+        $this->assertSame('Synthetic drawer source', trim($dom->evaluate('string(.//h2)', $header)));
+        $keyline = $dom->evaluate('string(.//*[contains(@class,"rt-ops-panel__keyline")])', $header);
+        $this->assertStringContainsString('AI-'.str_pad((string) $source->id, 6, '0', STR_PAD_LEFT), $keyline);
+        $this->assertStringContainsString($this->customer->company_name, $keyline);
+        $this->assertSame(1, $dom->query('.//*[contains(@class,"rt-ops-panel__status")]//*[@data-state="review"]', $header)->length);
+        $this->assertSame(1, $dom->query('.//button[@data-dialog-close and @aria-label="Eingang schließen"]', $header)->length);
+        // Reiter als Linie mit Anzahl statt der früheren Kastenleiste.
+        $tabs = $dom->query('.//*[@role="tablist" and contains(@class,"rt-ops-panel__tabs--panel")]', $window)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $tabs);
+        $this->assertStringNotContainsString('rt-intake-drawer__tabs', $tabs->getAttribute('class'));
+        $this->assertSame('2', trim($dom->evaluate('string(.//*[@data-panel-tab="review"]/*[contains(@class,"rt-ops-panel__count")])', $tabs)));
+        // Fuß: Verweise und „Mehr“ links, rechts „Schließen“ zuerst und die Hauptaktion zuletzt.
+        $footer = $dom->query('./footer[@data-intake-drawer-footer and contains(@class,"rt-ops-panel__footer--linked")]', $window)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $footer);
+        $this->assertSame(1, $dom->query('./nav[contains(@class,"rt-ops-panel__footer-links")]//button[@aria-haspopup="menu"]', $footer)->length);
+        $actions = iterator_to_array($dom->query('./*[contains(@class,"rt-ops-panel__footer-actions")]/*[self::button or self::a]', $footer));
+        $this->assertSame('Schließen', trim($actions[0]->textContent));
+        $last = end($actions);
+        $this->assertStringContainsString('rt-ui-button-primary', $last->getAttribute('class'));
+        $this->assertStringStartsWith("confirmDrawerPosition('inquiry',", $last->getAttribute('wire:click'));
+        // „Bearbeiten“ ist ein beschrifteter Knopf.
+        $this->assertSame('Leistung bearbeiten', trim($dom->evaluate('string(.//*[@data-intake-edit-position]/span)', $window)));
+    }
+
+    public function test_position_form_has_sections_and_keeps_the_time_zone_under_further_details(): void
+    {
+        $source = $this->twoPositionSource();
+        $proposal = $source->proposals()->orderBy('position_index')->firstOrFail();
+        $component = $this->drawer($source)->call('editProposal', $proposal->id)->assertSet('editingProposalId', $proposal->id);
+        $dom = $this->dom($component->html());
+        $form = $dom->query('//form[@data-intake-position-form]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $form);
+        $legends = array_map(fn ($legend) => trim($legend->textContent), iterator_to_array($dom->query('./fieldset/legend', $form)));
+        $this->assertSame(['Leistung', 'Zeitraum', 'Erforderliche Qualifikationen'], $legends);
+        $timezone = './/*[@*[name()="wire:model"]="proposalForm.demand.timezone"]';
+        $this->assertSame(1, $dom->query($timezone, $form)->length);
+        $more = $dom->query('.//details[contains(@class,"rt-employee-form__more")]['.$timezone.']', $form)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $more);
+        $this->assertFalse($more->hasAttribute('open'));
+        $this->assertStringStartsWith('Weitere Angaben', trim($dom->evaluate('string(./summary)', $more)));
+        // Gespeichert wird über die Fußleiste: „Abbrechen“ und die Hauptaktion ganz rechts.
+        $actions = iterator_to_array($dom->query('//footer[@data-intake-drawer-footer]/*[contains(@class,"rt-ops-panel__footer-actions")]/*[self::button or self::a]'));
+        $this->assertSame('Abbrechen', trim($actions[0]->textContent));
+        $last = end($actions);
+        $this->assertSame('submit', $last->getAttribute('type'));
+        $this->assertSame($form->getAttribute('id'), $last->getAttribute('form'));
+        $this->assertStringContainsString('rt-ui-button-primary', $last->getAttribute('class'));
+        $this->assertNoExternalEffects();
+    }
 }

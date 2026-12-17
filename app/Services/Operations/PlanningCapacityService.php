@@ -34,45 +34,11 @@ class PlanningCapacityService
     {
         app(PlanningEnhancementService::class)->access($actor);
         [$start,$end] = $this->range($from, $until);
-        $filters = Validator::make($filters, ['location' => 'nullable|string|max:160', 'role' => 'nullable|string|max:160', 'pool_id' => 'nullable|integer|exists:workforce_pools,id'])->validate();
-        $users = User::where('role', 'staff')->where('status', true)->orderBy('name')->get();
-        if (! empty($filters['pool_id'])) {
-            $pool = WorkforcePool::findOrFail($filters['pool_id']);
-            $users = $users->whereIn('id', $pool->users()->pluck('users.id'))->values();
-        }
-        $query = Shift::notCancelled()->during($start, $end)->with(['qualifications', 'assignments', 'order.customer'])->orderBy('starts_at');
-        if (! empty($filters['location'])) {
-            $query->where('location_name', $filters['location']);
-        }
-        if (! empty($filters['role'])) {
-            $query->where('role_name', $filters['role']);
-        }
-        $count = (clone $query)->count();
-        $shifts = $query->limit(500)->get();
-        $rows = [];
-        foreach ($shifts as $shift) {
-            if (! empty($filters['pool_id']) && $shift->order_demand_id && OrderDemand::find($shift->order_demand_id)?->workforce_pool_id !== (int) $filters['pool_id']) {
-                continue;
-            }
-            $issues = app(StaffEligibilityService::class)->assessMany($shift, $users);
-            $reserved = $shift->assignments->filter(fn ($a) => $a->status->blocksAvailability());
-            $eligible = $users->filter(function ($user) use ($issues, $reserved, $shift) {
-                if (($issues[$user->id] ?? []) !== [] || $reserved->contains('user_id', $user->id)) {
-                    return false;
-                }
-                try {
-                    app(OrderDemandService::class)->assertCapacity($shift, $user->id, false);
-                } catch (ValidationException) {
-                    return false;
-                }
-
-                return true;
-            });
-            $proofRisk = $users->filter(fn ($user) => collect($issues[$user->id] ?? [])->contains(fn ($issue) => str_starts_with($issue['code'], 'qualification_') || $issue['code'] === 'bundle_requirement_missing'))->count();
-            $confirmed = $reserved->filter(fn ($a) => $a->status->value === 'confirmed' && $a->plan_revision === $shift->published_revision && $shift->published_revision === $shift->revision)->count();
-            $open = max(0, $shift->required_staff - $reserved->count());
-            $rows[] = ['id' => 'shift-'.$shift->id, 'name' => $shift->title, 'context' => $shift->role_name.' · '.($shift->location_name ?: '—'), 'period' => $shift->starts_at->setTimezone($shift->timezone)->format('d.m. H:i'), 'required' => $shift->required_staff, 'reserved' => $reserved->count(), 'confirmed' => $confirmed, 'eligible' => $eligible->count(), 'missing' => max(0, $open - $eligible->count()), 'proof_risks' => $proofRisk, 'open' => $open];
-        }
+        $filters = $this->validatedFilters($filters);
+        $users = $this->staff($filters);
+        $duties = $this->dutyRows($start, $end, $filters, $users);
+        $rows = $duties['rows'];
+        $count = $duties['count'];
         $demandRows = [];
         if (WorkforcePlanningSchema::demandsReady()) {
             $demands = OrderDemand::where('status', 'active')->where('starts_at', '<', $end->utc())->where('ends_at', '>', $start->utc())->with('order')->orderBy('starts_at');
@@ -129,6 +95,100 @@ class PlanningCapacityService
         }
 
         return ['duties' => $rows, 'demands' => $demandRows, 'weeks' => $weekly, 'limited' => $count > 500];
+    }
+
+    /**
+     * Nur die Dienstzeilen der Matrix – ohne Auftragsbedarf und Wochenkapazität.
+     * Für Kennzahlen (Übersicht der Ressourcen), die die teuren Wochenwerte nicht brauchen.
+     *
+     * @return array{rows: list<array<string, mixed>>, limited: bool}
+     */
+    public function duties(string $from, string $until, array $filters, User $actor): array
+    {
+        app(PlanningEnhancementService::class)->access($actor);
+        [$start,$end] = $this->range($from, $until);
+        $filters = $this->validatedFilters($filters);
+        $duties = $this->dutyRows($start, $end, $filters, $this->staff($filters));
+
+        return ['rows' => $duties['rows'], 'limited' => $duties['count'] > 500];
+    }
+
+    /**
+     * Kennzahlen über Dienstzeilen aus matrix()/duties(): eine Quelle für die
+     * Ansicht „Bedarf & Kapazität“ und die Übersicht der Ressourcen.
+     *
+     * @param  iterable<array<string, mixed>>  $rows
+     * @return array{duties: int, required: int, confirmed: int, missing: int, short_duties: int, proof_risk_duties: int}
+     */
+    public static function summarize(iterable $rows): array
+    {
+        $summary = ['duties' => 0, 'required' => 0, 'confirmed' => 0, 'missing' => 0, 'short_duties' => 0, 'proof_risk_duties' => 0];
+        foreach ($rows as $row) {
+            $summary['duties']++;
+            $summary['required'] += (int) $row['required'];
+            $summary['confirmed'] += (int) $row['confirmed'];
+            $summary['missing'] += (int) $row['missing'];
+            $summary['short_duties'] += (int) ($row['missing'] > 0);
+            $summary['proof_risk_duties'] += (int) ($row['proof_risks'] > 0);
+        }
+
+        return $summary;
+    }
+
+    private function validatedFilters(array $filters): array
+    {
+        return Validator::make($filters, ['location' => 'nullable|string|max:160', 'role' => 'nullable|string|max:160', 'pool_id' => 'nullable|integer|exists:workforce_pools,id'])->validate();
+    }
+
+    private function staff(array $filters)
+    {
+        $users = User::where('role', 'staff')->where('status', true)->orderBy('name')->get();
+        if (! empty($filters['pool_id'])) {
+            $pool = WorkforcePool::findOrFail($filters['pool_id']);
+            $users = $users->whereIn('id', $pool->users()->pluck('users.id'))->values();
+        }
+
+        return $users;
+    }
+
+    /** @return array{rows: list<array<string, mixed>>, count: int} */
+    private function dutyRows(CarbonImmutable $start, CarbonImmutable $end, array $filters, $users): array
+    {
+        $query = Shift::notCancelled()->during($start, $end)->with(['qualifications', 'assignments', 'order.customer'])->orderBy('starts_at');
+        if (! empty($filters['location'])) {
+            $query->where('location_name', $filters['location']);
+        }
+        if (! empty($filters['role'])) {
+            $query->where('role_name', $filters['role']);
+        }
+        $count = (clone $query)->count();
+        $shifts = $query->limit(500)->get();
+        $rows = [];
+        foreach ($shifts as $shift) {
+            if (! empty($filters['pool_id']) && $shift->order_demand_id && OrderDemand::find($shift->order_demand_id)?->workforce_pool_id !== (int) $filters['pool_id']) {
+                continue;
+            }
+            $issues = app(StaffEligibilityService::class)->assessMany($shift, $users);
+            $reserved = $shift->assignments->filter(fn ($a) => $a->status->blocksAvailability());
+            $eligible = $users->filter(function ($user) use ($issues, $reserved, $shift) {
+                if (($issues[$user->id] ?? []) !== [] || $reserved->contains('user_id', $user->id)) {
+                    return false;
+                }
+                try {
+                    app(OrderDemandService::class)->assertCapacity($shift, $user->id, false);
+                } catch (ValidationException) {
+                    return false;
+                }
+
+                return true;
+            });
+            $proofRisk = $users->filter(fn ($user) => collect($issues[$user->id] ?? [])->contains(fn ($issue) => str_starts_with($issue['code'], 'qualification_') || $issue['code'] === 'bundle_requirement_missing'))->count();
+            $confirmed = $reserved->filter(fn ($a) => $a->status->value === 'confirmed' && $a->plan_revision === $shift->published_revision && $shift->published_revision === $shift->revision)->count();
+            $open = max(0, $shift->required_staff - $reserved->count());
+            $rows[] = ['id' => 'shift-'.$shift->id, 'name' => $shift->title, 'context' => $shift->role_name.' · '.($shift->location_name ?: '—'), 'period' => $shift->starts_at->setTimezone($shift->timezone)->format('d.m. H:i'), 'required' => $shift->required_staff, 'reserved' => $reserved->count(), 'confirmed' => $confirmed, 'eligible' => $eligible->count(), 'missing' => max(0, $open - $eligible->count()), 'proof_risks' => $proofRisk, 'open' => $open];
+        }
+
+        return ['rows' => $rows, 'count' => $count];
     }
 
     public function fairness(string $from, string $until, array $options, User $actor): array

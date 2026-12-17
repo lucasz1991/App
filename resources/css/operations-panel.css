@@ -769,3 +769,417 @@ html.dark .rt-ops-panel__tabs {
         transition: none !important;
     }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * Gemeinsames Gerüst der Detailfenster (Dispositionsplan, Phase 6) – additiv
+ * ---------------------------------------------------------------------------
+ * Kopf:   Art (eyebrow) · Titel · Kennzeile · Status. Die Slots "keyline" und
+ *         "status" von x-operations.panel.header setzen --keyed.
+ * Reiter: Linie mit Anzahl wie bisher; overflow-hint blendet den Rand aus, an
+ *         dem die Leiste weiterläuft (--hint).
+ * Fuß:    Verweise links, Aktionen rechts, Hauptaktion ganz rechts. Der Slot
+ *         "links" von x-operations.panel.footer setzt --linked.
+ * Rumpf:  Personenzeilen (__people) und aufklappbare Zusätze (__more).
+ * Panels ohne diese Slots/Props/Klassen verhalten sich wie zuvor.
+ */
+
+/* Kopf · Kennzeile und Status unter dem Titel */
+.rt-ops-panel__keyrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-width: 0;
+    margin-top: 8px;
+}
+
+.rt-ops-panel__keyline {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 16px;
+    min-width: 0;
+}
+
+.rt-ops-panel__status {
+    display: inline-flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Zähler-Marke mit Kurzform fürs Telefon: „1/1 eingeplant“ → „1/1“ */
+.rt-ops-panel__pill-short {
+    display: none;
+}
+
+/* Reiter · Wischhinweis: nur wo die Leiste wirklich rollt (Scroll-Zeitleiste aktiv). */
+@property --rt-ops-tabs-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --rt-ops-tabs-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@keyframes rt-ops-tabs-hint {
+    0% { --rt-ops-tabs-fade-start: 0px; --rt-ops-tabs-fade-end: 32px; }
+    8%, 92% { --rt-ops-tabs-fade-start: 32px; --rt-ops-tabs-fade-end: 32px; }
+    100% { --rt-ops-tabs-fade-start: 32px; --rt-ops-tabs-fade-end: 0px; }
+}
+
+@supports (animation-timeline: scroll()) {
+    .rt-ops-panel__tabs--hint {
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--rt-ops-tabs-fade-start), #000 calc(100% - var(--rt-ops-tabs-fade-end)), transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0, #000 var(--rt-ops-tabs-fade-start), #000 calc(100% - var(--rt-ops-tabs-fade-end)), transparent 100%);
+        animation: rt-ops-tabs-hint linear both;
+        animation-timeline: scroll(x self);
+    }
+}
+
+/* Rumpf · Personenzeilen (Besetzung mit Stand der Rückmeldung) */
+.rt-ops-panel__people {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rt-ops-panel__person {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 56px;
+    padding: 8px 0;
+    border-top: 1px solid var(--panel-line);
+}
+
+.rt-ops-panel__person:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.rt-ops-panel__person:last-child {
+    padding-bottom: 0;
+}
+
+/* Das Avatar-Bauteil ist für Stapel gebaut (24 px, negativer Versatz) – hier steht es einzeln. */
+.rt-ops-panel__person > .rt-service-avatar {
+    width: 40px;
+    height: 40px;
+    margin-left: 0;
+    font-size: 13px;
+}
+
+.rt-ops-panel__person-text {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 1px;
+    min-width: 0;
+}
+
+.rt-ops-panel__person-text > strong {
+    overflow: hidden;
+    color: var(--panel-text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rt-ops-panel__person-text > span {
+    color: var(--panel-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.rt-ops-panel__person[data-state='declined'],
+.rt-ops-panel__person[data-state='cancelled'] {
+    opacity: 0.66;
+}
+
+.rt-ops-panel__person--open > .rt-ops-panel__person-text > strong {
+    color: var(--panel-warning);
+}
+
+.rt-ops-panel__people + .rt-ops-panel__rows {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--panel-line);
+}
+
+/* Nebenangabe hinter einem Wert („· 8 Std., Pause 30 Min.“) */
+.rt-ops-panel__sub {
+    color: var(--panel-muted);
+    font-weight: 500;
+}
+
+/* Rumpf · aufklappbarer Zusatz (Karte, geänderte Felder) */
+.rt-ops-panel__more {
+    --detail-muted: var(--panel-muted);
+    --detail-border: var(--panel-line);
+    --detail-surface: var(--panel-inset);
+    --detail-paper: var(--panel-surface);
+    min-width: 0;
+    margin-top: 4px;
+}
+
+/* Die Klickfläche bleibt 44 px hoch; eingeklappt am Ende eines Abschnitts ragt sie in dessen
+   Innenabstand, damit unter der Zeile kein Leerraum steht. */
+.rt-ops-panel__more:last-child:not([open]) {
+    margin-bottom: -12px;
+}
+
+.rt-ops-panel__more > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0 -8px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--panel-accent-strong);
+    font-size: 13px;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+
+.rt-ops-panel__more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.rt-ops-panel__more > summary:hover {
+    background: var(--panel-accent-soft);
+}
+
+.rt-ops-panel .rt-ops-panel__more > summary:focus-visible {
+    outline: 2px solid var(--panel-accent);
+    outline-offset: -2px;
+}
+
+.rt-ops-panel__more-chevron {
+    font-size: 11px;
+    transition: transform 140ms ease;
+}
+
+.rt-ops-panel__more[open] > summary > .rt-ops-panel__more-chevron {
+    transform: rotate(90deg);
+}
+
+.rt-ops-panel__more[open] > summary > [data-more-closed],
+.rt-ops-panel__more:not([open]) > summary > [data-more-open] {
+    display: none;
+}
+
+.rt-ops-panel__more-body {
+    min-width: 0;
+    padding-top: 8px;
+}
+
+/* Zusatz in einer Zeile (Ort · „Karte anzeigen“): der Schalter steht hinter dem Wert,
+   der aufgeklappte Inhalt nimmt die volle Breite darunter ein. */
+.rt-ops-panel__inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    min-width: 0;
+}
+
+.rt-ops-panel__inline > :first-child {
+    flex: 1 1 14em;
+    min-width: 0;
+}
+
+.rt-ops-panel__more--inline,
+.rt-ops-panel__more--inline:last-child:not([open]) {
+    flex: none;
+    margin-block: -6px;
+}
+
+.rt-ops-panel__more--inline > summary {
+    min-height: 32px;
+}
+
+.rt-ops-panel__more--inline[open] {
+    flex-basis: 100%;
+    margin-bottom: 0;
+}
+
+/* Die Karte bringt für die zweispaltige Vorschau Rand und Einzug links mit. */
+.rt-ops-panel__more .rt-event-mini-map {
+    max-width: 420px;
+    padding-left: 0;
+    border-left: 0;
+}
+
+.rt-ops-panel__more .rt-event-mini-map__canvas {
+    height: 168px;
+}
+
+.rt-ops-panel__more .rt-event-mini-map__heading,
+.rt-ops-panel__more .rt-event-mini-map__place {
+    font-size: 12px;
+}
+
+.rt-ops-panel__more .rt-event-mini-map__precision {
+    font-size: 11px;
+}
+
+/* Fuß · Verweise links, Aktionen rechts */
+.rt-ops-panel__footer--linked {
+    justify-content: space-between;
+}
+
+.rt-ops-panel__footer-links {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+}
+
+.rt-ops-panel__footer-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px 12px;
+    margin-left: auto;
+}
+
+/* Hülle um einen Knopf (bedingtes x-on:click): für das Layout unsichtbar. */
+.rt-ops-panel__footer-proxy {
+    display: contents;
+}
+
+.rt-ops .rt-ops-panel__footer--linked > .rt-ops-panel__footer-note {
+    flex: 1 1 100%;
+    order: -1;
+}
+
+@media (max-width: 600px) {
+    /* Kompakter Kopf: Titel höchstens zwei Zeilen, Umbruch nur an Wortgrenzen;
+       Kennzeile und Status teilen sich eine Zeile → höchstens rund 130 px. */
+    .rt-ops .rt-ops-panel__header--keyed .rt-ops-panel__title {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow-wrap: break-word;
+    }
+
+    .rt-ops-panel__header--keyed .rt-ops-panel__keyrow {
+        flex-wrap: nowrap;
+    }
+
+    .rt-ops-panel__header--keyed .rt-ops-panel__keyline {
+        flex: 1 1 0;
+        flex-wrap: nowrap;
+        overflow: hidden;
+    }
+
+    /* Block statt Flex, damit die Auslassungspunkte greifen. */
+    .rt-ops-panel__header--keyed .rt-ops-panel__keyline > .rt-ops-panel__fact {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        line-height: 24px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rt-ops-panel__header--keyed .rt-ops-panel__keyline > .rt-ops-panel__fact > i {
+        margin-right: 6px;
+    }
+
+    /* Nachrangige Eckdaten stehen im Rumpf; am Telefon entfallen sie im Kopf. */
+    .rt-ops-panel__header--keyed .rt-ops-panel__fact--extra {
+        display: none !important; /* schlägt display:block der Regel darüber, unabhängig von der Reihenfolge */
+    }
+
+    .rt-ops-panel__header--keyed .rt-ops-panel__status {
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+
+    .rt-ops-panel__pill-short {
+        display: inline;
+    }
+
+    .rt-ops-panel__pill-full {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    /* Der Schalter rückt unter den Wert; Tippfläche 44 px. */
+    .rt-ops-panel__inline > :first-child {
+        flex-basis: 100%;
+    }
+
+
+    .rt-ops-panel__more--inline,
+    .rt-ops-panel__more--inline:last-child:not([open]) {
+        margin-block: 0;
+    }
+
+    .rt-ops-panel__more--inline > summary {
+        min-height: 44px;
+    }
+
+    /* Feste Fußleiste: Verweise als wischbare Zeile, darunter die Aktionen in voller Breite. */
+    .rt-ops-panel__footer--linked {
+        gap: 4px;
+    }
+
+    .rt-ops-panel__footer-links {
+        flex: 1 1 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .rt-ops-panel__footer-links::-webkit-scrollbar {
+        display: none;
+    }
+
+    .rt-ops-panel__footer-links > * {
+        flex: none;
+    }
+
+    .rt-ops-panel__footer-actions {
+        flex: 1 1 100%;
+        margin-left: 0;
+    }
+
+    /* Breite nach Beschriftung: eine lange Hauptaktion bekommt mehr Platz als „Schließen“. */
+    .rt-ops-panel__footer-actions > .rt-ui-button,
+    .rt-ops-panel__footer-proxy > .rt-ui-button {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-width: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rt-ops-panel__more-chevron {
+        transition: none;
+    }
+}

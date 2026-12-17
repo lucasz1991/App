@@ -26,6 +26,10 @@ class PageWorkspace extends Component
     #[Locked]
     public array $context = [];
 
+    /** Einstieg aus der Arbeitsliste: der Seitenkopf bietet den Rückweg dorthin an. */
+    #[Locked]
+    public bool $fromWorkList = false;
+
     public function mount(string $page): void
     {
         $this->page = $page;
@@ -36,6 +40,7 @@ class PageWorkspace extends Component
             $this->$property = $value;
         }
         $this->context = OperationsPages::context(request());
+        $this->fromWorkList = $this->page !== 'attention' && request()->query('back') === 'attention';
         if ($this->page === 'shifts') {
             abort_unless($this->initialView === '' || in_array($this->initialView, ['plan', 'calendar'], true), 403);
             abort_unless($this->initialSection === '', 403);
@@ -65,11 +70,17 @@ class PageWorkspace extends Component
     {
         $actor = $this->authorizePage();
         $definition = OperationsPages::definitions()[$this->page];
+        $workListUrl = $this->fromWorkList && (OperationsPages::views($actor, 'attention') || OperationsPages::sections($actor, 'attention')) ? OperationsPages::url('attention') : null;
+        if ($workListUrl) {
+            // Wer aus der Arbeitsliste kommt, bekommt den Rückweg auch auf Seiten ohne eigenen Zurück-Knopf.
+            $definition['back'] = true;
+        }
 
         return view('livewire.operations.page-workspace', [
             'definition' => $definition,
             'pageTitle' => $this->page === 'cases' && $this->initialView === 'offers' ? 'Angebote' : $definition['title'],
             'showAssistFallback' => $this->showsAssistFallback($actor, $definition),
+            'workListUrl' => $workListUrl,
         ])->layout('layouts.master');
     }
 }

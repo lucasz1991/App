@@ -9,23 +9,29 @@
                     : route($planningRoute, ['module' => $module] + $query);
             @endphp
             <div class="rt-ops-panel__accent" aria-hidden="true"></div>
-            <x-operations.panel.header :eyebrow="$selectedOrder->order_number" :title="$selectedOrder->title" subtitle="Leistungsdetails" icon="fa-briefcase" close-label="Leistungsdetails schließen">
-                <x-slot:actions>
-                    <button type="button" wire:click="editOrder({{ $selectedOrder->id }})" wire:loading.attr="disabled" @if($embeddedDetail) x-on:click="$dispatch('close')" @endif class="rt-ops-panel__icon-button" aria-label="Leistung bearbeiten" title="Leistung bearbeiten"><i class="far fa-pen" aria-hidden="true"></i></button>
-                </x-slot:actions>
-                <x-slot:meta><x-operations.status :value="$selectedOrder->status" icon class="rt-service-status" /><span class="rt-ops-panel__fact">{{ $serviceDetailItem->count }} {{ $serviceDetailItem->count === 1 ? 'Schicht' : 'Schichten' }} · Gesamte Leistung</span></x-slot:meta>
+            {{-- Gemeinsames Gerüst der Detailfenster: Art, Titel, Kennzeile, Status; „Schließen“ oben rechts,
+                 „Bearbeiten“ als beschrifteter Hauptknopf im Fuß. --}}
+            <x-operations.panel.header eyebrow="Leistung" :title="$selectedOrder->title" icon="fa-briefcase" close-label="Leistungsdetails schließen">
+                <x-slot:keyline>
+                    <span class="rt-ops-panel__fact rt-ops-panel__fact--strong"><i class="far fa-hashtag" aria-hidden="true"></i>{{ $selectedOrder->order_number }}</span>
+                    @if(filled($selectedOrder->customer?->company_name))
+                        <span class="rt-ops-panel__fact rt-ops-panel__fact--extra"><i class="far fa-building" aria-hidden="true"></i>{{ $selectedOrder->customer->company_name }}</span>
+                    @endif
+                    <span class="rt-ops-panel__fact rt-ops-panel__fact--extra"><i class="far fa-clock" aria-hidden="true"></i>{{ $serviceDetailItem->count }} {{ $serviceDetailItem->count === 1 ? 'Schicht' : 'Schichten' }}</span>
+                </x-slot:keyline>
+                <x-slot:status><x-operations.status :value="$selectedOrder->status" icon /></x-slot:status>
             </x-operations.panel.header>
             @if($consolidated)
                 @php
-                    $detailTabIcons = ['overview'=>'far fa-briefcase', 'shifts'=>'far fa-calendar-alt', 'staffing'=>'far fa-users', 'planning'=>'far fa-calendar-check', 'proofs'=>'far fa-file-check', 'costs'=>'far fa-coins', 'history'=>'far fa-history'];
+                    // Reiter als Linie mit Anzahl – ohne Symbole, wie in den Schichtdetails.
                     $detailTabs = collect($this->detailSections())->map(fn ($label, $key) => [
-                        'label'=>$label, 'icon'=>$detailTabIcons[$key] ?? 'far fa-circle',
+                        'label'=>$label,
                         'count'=>match ($key) { 'shifts'=>$serviceDetailItem->count, 'staffing'=>$serviceDetailItem->summary['reserved'], default=>null },
                         'alert'=>$key === 'staffing' && $serviceDetailItem->summary['open'] > 0,
                     ])->all();
                     $detailPrefix = 'service-detail-'.$this->getId();
                 @endphp
-                <x-operations.panel.tabs :tabs="$detailTabs" label="Leistungsdetails" :id-prefix="$detailPrefix" action="setDetailSection" :active="$detailSection" />
+                <x-operations.panel.tabs :tabs="$detailTabs" label="Leistungsdetails" :id-prefix="$detailPrefix" action="setDetailSection" :active="$detailSection" :overflow-hint="true" />
             @endif
 
             <div class="rt-ops-panel__body rt-modal-content" data-service-detail-body @if($detailOnly) wire:key="service-detail-body-{{ $this->getId() }}-{{ $detailSection }}" @endif>
@@ -38,6 +44,8 @@
                 <x-operations.service-detail-staffing :item="$serviceDetailItem" />
             @endif
             @if(!$consolidated || $detailSection === 'overview')
+            {{-- Stand bisher als Fußnotiz in jedem Reiter; der Fuß trägt jetzt Verweise und Aktionen. --}}
+            <p class="rt-service-detail-facts" data-service-detail-facts>{{ $selectedOrder->service_type ?: 'Leistungsart offen' }} · Bedarf: {{ $selectedOrder->required_staff }} · {{ $selectedOrder->priority->label() }}</p>
             <x-operations.service-detail-summary :item="$serviceDetailItem" />
             <div class="rt-service-detail-workflow">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -137,14 +145,23 @@
             @endif
                 </div>
             </div>
+            {{-- Fuß nach dem gemeinsamen Gerüst: Verweise links, „Schließen“ und die Hauptaktion rechts. --}}
             <x-operations.panel.footer>
-                <x-slot:note>{{ $selectedOrder->service_type ?: 'Leistungsart offen' }} · Bedarf: {{ $selectedOrder->required_staff }} · {{ $selectedOrder->priority->label() }}</x-slot:note>
-                <nav class="rt-service-detail-links" aria-label="Verknüpfte Bereiche">
+                <x-slot:links class="rt-service-detail-links">
                     @if($originInquiry)<x-ui.buttons.button-basic size="sm" mode="link" data-no-navigate :href="route('operations.page',['page'=>'cases','view'=>'inbox','inquiry'=>$originInquiry->id,'customer'=>$selectedOrder->customer_id])">{{ $originInquiry->number }}</x-ui.buttons.button-basic>@endif
                     <x-ui.buttons.button-basic size="sm" mode="link" data-no-navigate :href="route('operations.page',['page'=>'customers','customer'=>$selectedOrder->customer_id])"><i class="far fa-building" aria-hidden="true"></i>Kundenakte</x-ui.buttons.button-basic>
                     <x-ui.buttons.button-basic size="sm" mode="link" data-no-navigate :href="$planningUrl('shift-management', ['order'=>$selectedOrder->id])"><i class="far fa-th-list" aria-hidden="true"></i>Schichtplan</x-ui.buttons.button-basic>
                     <x-ui.buttons.button-basic size="sm" mode="link" data-no-navigate :href="$planningUrl('calendar', ['order'=>$selectedOrder->id])"><i class="far fa-calendar-alt" aria-hidden="true"></i>Kalender</x-ui.buttons.button-basic>
-                </nav>
+                </x-slot:links>
+                <kbd class="rt-ops-panel__kbd" title="Mit Esc schließen">Esc</kbd>
+                <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')">Schließen</x-ui.buttons.button-basic>
+                {{-- Eingebettet (Kundenakte, Schichtplan) schließt der Klick zuerst die Hülle; die Hülle
+                     reicht das Ereignis vom Knopf an das Fenster weiter. --}}
+                <span class="rt-ops-panel__footer-proxy" @if($embeddedDetail) x-on:click="$dispatch('close')" @endif>
+                    <x-ui.buttons.button-basic type="button" mode="primary" wire:click="editOrder({{ $selectedOrder->id }})" wire:loading.attr="disabled" wire:target="editOrder" data-service-detail-edit>
+                        <i class="far fa-pen" aria-hidden="true"></i>Bearbeiten
+                    </x-ui.buttons.button-basic>
+                </span>
             </x-operations.panel.footer>
         @else
             <div class="flex min-h-80 flex-col items-center justify-center text-center">

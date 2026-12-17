@@ -1,6 +1,8 @@
 @foreach($columnsMeta as $column)
     @php($key=$column['key'])
-    <x-tables.cell :column="$column" dense :primary="in_array($key, ['bundle', 'preview_title'], true)" :status="$key === 'status'">
+    {{-- Kapazitätsliste (table-key planning-capacity): Zahlenspalten rechtsbündig, Unterdeckung als Minuszahl. --}}
+    <x-tables.cell :column="$column" dense :primary="in_array($key, ['bundle', 'preview_title'], true) || (($tableKey ?? null) === 'planning-capacity' && $key === 'name')" :status="$key === 'status'"
+        :class="($tableKey ?? null) === 'planning-capacity' && in_array($key, ['required', 'reserved', 'confirmed', 'eligible', 'shortfall', 'proof_risks'], true) ? 'rt-res-num' : ''">
         @if($key==='bundle')<span class="font-semibold">{{ $item->name }}</span><p class="ops-muted">{{ $item->role_name }} · v{{ $item->version }}</p>
         @elseif($key==='requirements')@foreach($item->requirements as $requirement)<p class="text-xs {{ $requirement['mandatory']?'':'ops-muted' }}">{{ $requirement['name'] }}{{ $requirement['mandatory']?'':' · Entwicklungsziel' }}</p>@endforeach
         @elseif($key==='members')<span class="tabular-nums">{{ count($item->user_ids) }}</span>
@@ -18,6 +20,8 @@
         @elseif($key==='preview_issues')@php($messages=collect($item->issues ?? [])->flatMap(fn($value)=>is_string($value)?[$value]:(isset($value['message'])?[$value['message']]:collect($value)->pluck('message')->all()))->merge($item->schedule_issues ?? [])->filter(fn($v)=>is_string($v))->all())@if($messages===[])<span class="text-green-700 dark:text-green-300">Geprüft</span>@else @foreach($messages as $message)<p class="text-xs text-amber-700 dark:text-amber-300">{{ $message }}</p>@endforeach @endif
         @elseif($key==='proposals')@foreach($item->proposals as $proposal)<p class="font-medium">{{ $proposal['name'] }}</p><p class="ops-muted">{{ implode(' · ',$proposal['reasons']) }}</p>@endforeach
         @elseif($key==='status')<x-operations.status :value="$item->status" />
+        @elseif($key==='shortfall')@if($item->missing > 0)<span class="rt-res-short" data-rt-res-short title="{{ $item->missing }} {{ $item->missing === 1 ? 'Platz' : 'Plätze' }} ohne geeignetes freies Personal">−{{ $item->missing }}<span class="sr-only"> – {{ $item->missing }} {{ $item->missing === 1 ? 'Platz fehlt' : 'Plätze fehlen' }}</span></span>@else<span class="rt-res-zero">0</span>@endif
+        @elseif($key==='proof_risks' && $item->proof_risks > 0)<span class="rt-res-risk" title="{{ $item->proof_risks === 1 ? 'Einem Mitarbeiter fehlt' : $item->proof_risks.' Mitarbeitern fehlt' }} ein Nachweis für diesen Dienst">{{ $item->proof_risks }}</span>
         @else<span class="break-words {{ $loop->first?'font-semibold':'text-rt-muted dark:text-rt-dark-muted' }} tabular-nums">{{ data_get($item,$key) ?? '—' }}</span>@endif
     </x-tables.cell>
 @endforeach

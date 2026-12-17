@@ -405,4 +405,80 @@ class CustomerWorkflowExtensionsTest extends TestCase
             }
         }
     }
+
+    public function test_offer_state_panel_names_the_next_step_for_each_state(): void
+    {
+        $inquiry = $this->inquiry();
+        app(InquiryWorkflowService::class)->transition($inquiry, 1, 'verify', [], $this->admin);
+        $draft = $this->draft($inquiry->fresh());
+        $panel = fn (?string $host) => Livewire::actingAs($this->admin)->test(CommercialOffers::class, ['subjectType' => 'OperationInquiry', 'subjectId' => $inquiry->id, 'initialOfferId' => $draft->id, 'showList' => false, 'host' => $host]);
+        $footer = function (string $html): array {
+            $dom = new \DOMDocument;
+            $previous = libxml_use_internal_errors(true);
+            $dom->loadHTML('<?xml encoding="UTF-8">'.$html);
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            $xpath = new \DOMXPath($dom);
+            $window = $xpath->query('//*[@data-ops-panel]/*[@data-fenster="angebot"]')->item(0);
+            $this->assertNotNull($window);
+            $links = [];
+            foreach ($xpath->query('./footer[@data-offer-footer]/nav//a', $window) as $link) {
+                $links[trim($link->textContent)] = $link->getAttribute('href');
+            }
+            $actions = iterator_to_array($xpath->query('./footer[@data-offer-footer]/*[contains(@class,"rt-ops-panel__footer-actions")]/*[self::button or self::a] | ./footer[@data-offer-footer]/*[self::button or self::a]', $window));
+
+            return [$xpath, $window, $links, $actions];
+        };
+        $inquiryUrl = \App\Support\Operations\OperationsPages::url('cases', ['view' => 'inbox', 'inquiry' => $inquiry->id]);
+
+        // Entwurf: gemeinsames Gerüst, „Angebot festhalten“ als Hauptaktion ganz rechts.
+        $component = $panel('index')->assertSet('detailOpen', true)->assertViewHas('nextStep', fn ($step) => $step['kind'] === 'issue');
+        [$xpath, $window, $links, $actions] = $footer($component->html());
+        $this->assertSame('Angebot', trim($xpath->evaluate('string(./header//*[contains(@class,"rt-ops-panel__eyebrow")])', $window)));
+        $this->assertSame('Nachteinsatz', trim($xpath->evaluate('string(./header//h2)', $window)));
+        $keyline = $xpath->evaluate('string(./header//*[contains(@class,"rt-ops-panel__keyline")])', $window);
+        $this->assertStringContainsString('Version 1', $keyline);
+        $this->assertStringContainsString('Synthetic Rail', $keyline);
+        $this->assertSame(1, $xpath->query('./header//*[contains(@class,"rt-ops-panel__status")]//*[@data-state="draft"]', $window)->length);
+        $this->assertSame(['Angebot', 'Versionen'], array_map(fn ($tab) => trim($xpath->evaluate('string(./span[1])', $tab)), iterator_to_array($xpath->query('./*[@role="tablist"]/*[@role="tab"]', $window))));
+        $this->assertStringContainsString('2,125 Stunde × 12,34 €', $xpath->evaluate('string(.//*[@data-panel-section="overview"])', $window));
+        $this->assertSame($inquiryUrl, $links['Zur Anfrage'] ?? null);
+        $this->assertSame('Schließen', trim($actions[0]->textContent));
+        $this->assertSame('issue', end($actions)->getAttribute('wire:click'));
+        $this->assertStringContainsString('rt-ui-button-primary', end($actions)->getAttribute('class'));
+        // Solange die Kundenzusage darüber offen ist, bleibt der Angebotsstand stehen.
+        $this->assertStringContainsString('x-on:close.stop="if (!$wire.acceptanceOpen) { show = false }"', $component->html());
+
+        // Angeboten: „Zusage dokumentieren“.
+        $component->call('issue')->assertHasNoErrors()->assertViewHas('nextStep', fn ($step) => $step['kind'] === 'accept');
+        [, , , $actions] = $footer($component->html());
+        $this->assertSame('Zusage dokumentieren', trim(end($actions)->textContent));
+        $this->assertStringContainsString('rt-ui-button-primary', end($actions)->getAttribute('class'));
+
+        // Zugesagt: in der Anfrage „Auftrag anlegen“ (Aktion der Anfrage), aus der Angebotsliste der Weg „Zur Anfrage“.
+        $issued = $draft->fresh();
+        app(CommercialOfferService::class)->accept($draft->id, $issued->state_version, 'Frau Test, 12.05., E-Mail 123 bestätigt', true, $this->admin);
+        $component = $panel('inquiry')->assertViewHas('nextStep', fn ($step) => $step === ['kind' => 'convert', 'label' => 'Auftrag anlegen']);
+        [, , $links, $actions] = $footer($component->html());
+        $this->assertArrayNotHasKey('Zur Anfrage', $links);
+        $this->assertSame('Auftrag anlegen', trim(end($actions)->textContent));
+        $this->assertSame("\$parent.transition('convert')", end($actions)->getAttribute('wire:click'));
+        $component = $panel('index')->assertViewHas('nextStep', fn ($step) => $step === ['kind' => 'link', 'label' => 'Zur Anfrage', 'href' => $inquiryUrl]);
+        [, , $links, $actions] = $footer($component->html());
+        $this->assertArrayNotHasKey('Zur Anfrage', $links);
+        $this->assertSame('Zur Anfrage', trim(end($actions)->textContent));
+        $this->assertSame($inquiryUrl, end($actions)->getAttribute('href'));
+        $this->assertSame(0, Order::count());
+
+        // Beauftragt: „Auftrag öffnen“.
+        $accepted = $inquiry->fresh();
+        $converted = app(InquiryWorkflowService::class)->transition($accepted, $accepted->revision, 'convert', [], $this->admin);
+        $orderUrl = \App\Support\Operations\OperationsPages::url('cases', ['view' => 'orders', 'order' => $converted->order_id, 'inquiry' => $inquiry->id]);
+        foreach (['inquiry', 'index', null] as $host) {
+            [, , , $actions] = $footer($panel($host)->assertViewHas('nextStep', fn ($step) => $step['kind'] === 'link' && $step['label'] === 'Auftrag öffnen')->html());
+            $this->assertSame($orderUrl, end($actions)->getAttribute('href'));
+            $this->assertStringContainsString('rt-ui-button-primary', end($actions)->getAttribute('class'));
+        }
+        $panel('fremd')->assertNotFound();
+    }
 }

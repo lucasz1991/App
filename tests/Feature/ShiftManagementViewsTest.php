@@ -469,8 +469,9 @@ class ShiftManagementViewsTest extends TestCase
             ->assertViewHas('dailyGroups', fn ($groups) => $groups->keys()->all() === ['2027-05-13']
                 && $groups['2027-05-13']['items']->modelKeys() === [$shift->id])
             ->assertViewHas('displayTimezone', 'Europe/Berlin')
-            ->assertSee('13.05.2027 00:00')
-            ->assertSee('13.05.2027 06:00');
+            // Phase 6: Die Schichtdetails nennen die Zeit als eine Textzeile (Tag · Beginn–Ende).
+            ->assertSee('Do, 13.05.2027 · 00:00–06:00')
+            ->assertSee('Zeitzone der Schicht: UTC');
     }
 
     public function test_editing_and_saving_local_schedule_without_changes_keeps_utc_storage_unchanged(): void

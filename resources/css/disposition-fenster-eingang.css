@@ -1,0 +1,229 @@
+/*
+ * Detailfenster und Formulare der Module AI-Eingang, Anfragen und Angebote
+ * (Dispositionsplan, Phase 6 und 7).
+ *
+ * Kopf, Reiter, Rumpf und Fuß kommen aus dem gemeinsamen Gerüst (x-operations.panel.*,
+ * operations-panel.css). Hier steht nur, was diese drei Fenster zusätzlich brauchen.
+ *
+ * Geltung: alles hängt an .rt-fenster-eingang (Zustands-Hülle des Fensters,
+ * data-fenster="eingang|anfrage|angebot") bzw. an .rt-eingang-form (Formularaufbau).
+ * Eigene Variablen stehen am Bauteil, nie auf :root. Farben kommen aus den Token
+ * (--rt-color-*) und den Panel-Variablen (--panel-*) und folgen damit html.dark von selbst.
+ *
+ * Reihenfolge: nach disposition-grunddesign.css einbinden – dessen Panel-Regeln
+ * (html:root .rt-ops-panel[data-ops-panel] …) werden hier gezielt überstimmt.
+ */
+
+/* ---------------------------------------------------------------------
+ * 1 · Rumpf
+ * ------------------------------------------------------------------- */
+/* Reiterflächen ohne Inhalt bleiben im Dokument (aria-controls), nehmen aber keinen Platz:
+   .rt-ops-panel__section setzt display:grid und überstimmt sonst das hidden-Attribut. */
+.rt-fenster-eingang .rt-ops-panel__section[hidden] {
+    display: none;
+}
+
+/* Bearbeitungsstand: der Abstand kommt vom Raster des Reiters, nicht vom Baustein (20 px oben/unten). */
+.rt-fenster-eingang .rt-ops-panel__section > .rt-disposition-workflow-steps {
+    margin: 0;
+}
+
+/* Aufklapper in einer Gruppenkarte: die Karte rahmt bereits, Trennlinie und Einzug entfallen. */
+.rt-fenster-eingang .rt-ops-panel__group > .rt-fenster-eingang__original {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.rt-fenster-eingang .rt-fenster-eingang__original > summary {
+    color: var(--panel-text);
+    font-size: var(--rt-text-body, 0.875rem);
+}
+
+.rt-fenster-eingang .rt-fenster-eingang__original > summary:focus-visible {
+    border-radius: var(--rt-radius-sm, 8px);
+    outline: 2px solid var(--panel-accent);
+    outline-offset: 2px;
+}
+
+.rt-fenster-eingang .rt-fenster-eingang__original[open] > summary {
+    margin-bottom: var(--rt-space-2, 8px);
+}
+
+/* Die Kennung (AI-000002, A-2026-0007, Version 3) bleibt in der Kennzeile immer ganz lesbar. */
+.rt-fenster-eingang .rt-fenster-eingang__kennung {
+    flex: none;
+}
+
+/* ---------------------------------------------------------------------
+ * 2 · Eingang: Arbeitsfläche im Panel-Rumpf
+ *     Der Rumpf (.rt-ops-panel__body) bringt die Seitenränder mit; die
+ *     Reiterflächen des Eingangs (.rt-intake-drawer__body) hatten eigene.
+ * ------------------------------------------------------------------- */
+.rt-fenster-eingang .rt-intake-drawer__workspace {
+    background: var(--intake-paper);
+}
+
+/* Spezifität über html:root .rt-disposition-drawer .rt-intake-drawer :is(…__body) aus dem Grunddesign. */
+html:root .rt-disposition-drawer .rt-fenster-eingang .rt-intake-drawer .rt-intake-drawer__body {
+    padding: 0;
+}
+
+/* Niedriges Querformat: intake-drawer.css legt die Arbeitsfläche dort als Raster an. Der Platz des
+   früheren Kontextkopfs (Bereich „context“) ist frei – dort stehen jetzt die Rückmeldungen. */
+@media (min-width: 540px) and (orientation: landscape) and (max-height: 660px) {
+    .rt-fenster-eingang .rt-intake-drawer__workspace > .rt-ops-panel__feedback {
+        grid-area: context;
+    }
+}
+
+/*
+ * „Bearbeiten“ ist ein beschrifteter Knopf – auch am Telefon und im niedrigen Querformat.
+ * !important, weil intake-drawer.css den Knopf dort über eine sehr lange :has()-Kette
+ * (Spezifität 0,7,0) auf einen reinen 44-px-Stift verkürzt; ohne !important müsste diese
+ * Kette hier nachgebaut werden.
+ */
+.rt-fenster-eingang .rt-intake-drawer__position-header [data-intake-edit-position] {
+    width: auto !important;
+    padding-inline: var(--rt-space-3, 12px) !important;
+}
+
+.rt-fenster-eingang .rt-intake-drawer__position-header [data-intake-edit-position] > span {
+    display: inline !important;
+}
+
+/* ---------------------------------------------------------------------
+ * 3 · Fuß: Verweise links, Aktionen rechts, Hauptaktion ganz rechts
+ * ------------------------------------------------------------------- */
+.rt-fenster-eingang .rt-fenster-eingang__mehr {
+    flex: none;
+}
+
+.rt-fenster-eingang .rt-fenster-eingang__sperrgrund {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--rt-space-2, 8px);
+    color: var(--panel-text);
+}
+
+.rt-fenster-eingang .rt-fenster-eingang__sperrgrund > i {
+    flex: none;
+    color: var(--panel-warning);
+}
+
+/* Lange Beschriftungen („Speichern und Auftrag direkt annehmen“) dürfen umbrechen statt den Fuß zu sprengen. */
+.rt-fenster-eingang > .rt-ops-panel__footer .rt-ui-button {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------------
+ * 4 · Formularaufbau (Neue Anfrage, Bedarf bearbeiten, Position des Eingangs)
+ *     Abschnitte mit Überschrift und „Weitere Angaben“ nutzen die Klassen aus
+ *     employee-forms.css. Deren Farbvariablen gelten sonst nur im Personalbereich
+ *     (Weinrot); hier werden sie am Formular auf die Dispositionsfarben gesetzt.
+ * ------------------------------------------------------------------- */
+.rt-eingang-form {
+    --employee-form-paper: var(--rt-color-surface);
+    --employee-form-tint: var(--rt-color-surface-muted);
+    --employee-form-ink: var(--rt-color-text);
+    --employee-form-muted: var(--rt-color-muted);
+    --employee-form-line: var(--rt-color-line);
+    --employee-form-accent: var(--rt-color-accent);
+    --employee-form-soft: color-mix(in srgb, var(--rt-color-accent) 8%, transparent);
+}
+
+/* Abschnitte: Überschrift, darunter die Felder; zwischen den Abschnitten eine Linie. */
+.rt-eingang-form > .rt-employee-form__section + .rt-employee-form__section {
+    padding-top: var(--rt-space-5, 20px);
+    border-top: 1px solid var(--employee-form-line);
+}
+
+.rt-eingang-form .rt-employee-form__section > legend {
+    color: var(--employee-form-ink);
+    font-size: var(--rt-text-card, 1rem);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+/* Eigene Fußzeile nur in der eingebetteten Variante (kein Fensterfuß): Abbrechen, Speichern ganz rechts. */
+.rt-eingang-form__fuss {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--rt-space-2, 8px);
+}
+
+/* Schmale Seitenspalte von AI-Assist: Felder untereinander (dort greift keine Fensterbreite). */
+.ai-intake-panel__detail-pane .rt-eingang-form .rt-employee-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------------------------------------------------------------------
+ * 5 · Telefon (bis 600 px)
+ *     Kopf (höchstens 140 px) und wischbare Reiter kommen aus dem gemeinsamen
+ *     Gerüst (Kopf mit Kennzeile, overflow-hint). Hier: der feste Fuß.
+ * ------------------------------------------------------------------- */
+@media (max-width: 600px) {
+    /* Ab drei Knöpfen entfällt unten „Schließen“ – es steht oben rechts im Kopf; der Platz gehört
+       den Arbeitsschritten. Mit zwei Knöpfen bleibt der Fuß wie in den übrigen Fenstern. */
+    .rt-fenster-eingang > .rt-ops-panel__footer .rt-ops-panel__footer-actions:has(> :nth-child(3)) > [data-fenster-schliessen] {
+        display: none;
+    }
+
+    /* Mehrere Arbeitsschritte: zwei je Zeile; ein dritter – die Hauptaktion steht zuletzt – bricht um
+       und füllt die Zeile. */
+    .rt-fenster-eingang > .rt-ops-panel__footer .rt-ops-panel__footer-actions {
+        flex-wrap: wrap;
+        gap: var(--rt-space-2, 8px);
+    }
+
+    .rt-fenster-eingang > .rt-ops-panel__footer .rt-ops-panel__footer-actions > .rt-ui-button {
+        flex: 1 1 40%;
+        padding-inline: var(--rt-space-2, 8px);
+        line-height: 1.3;
+    }
+
+    /* Fuß ohne Verweise (Bedarf bearbeiten): gleiche Aufteilung. */
+    .rt-fenster-eingang > .rt-ops-panel__footer:not(.rt-ops-panel__footer--linked) > .rt-ops-panel__footer-note:empty {
+        display: none;
+    }
+
+    .rt-fenster-eingang > .rt-ops-panel__footer:not(.rt-ops-panel__footer--linked) > .rt-ui-button {
+        flex: 1 1 40%;
+    }
+
+    /* Kopf-Aktion „Bearbeiten“ bleibt beschriftet, braucht am Telefon aber weniger Innenabstand. */
+    .rt-fenster-eingang > .rt-ops-panel__header .rt-ops-panel__actions > .rt-ui-button {
+        padding-inline: var(--rt-space-3, 12px);
+    }
+}
+
+/* ---------------------------------------------------------------------
+ * 6 · Niedrige Fenster (Telefon quer): der Kopf schrumpft auf die Titelzeile,
+ *     damit Reiter, Inhalt und der feste Fuß Platz behalten. Die Eckdaten
+ *     stehen weiterhin im Rumpf.
+ * ------------------------------------------------------------------- */
+@media (max-height: 480px) {
+    html:root .rt-ops-panel[data-ops-panel] .rt-fenster-eingang > .rt-ops-panel__header {
+        align-items: center;
+        padding-block: var(--rt-space-2, 8px);
+    }
+
+    .rt-fenster-eingang > .rt-ops-panel__header :is(.rt-ops-panel__icon, .rt-ops-panel__eyebrow, .rt-ops-panel__keyrow) {
+        display: none;
+    }
+
+    html:root .rt-ops-panel[data-ops-panel] .rt-fenster-eingang > .rt-ops-panel__header .rt-ops-panel__title {
+        display: block;
+        margin-top: 0;
+        overflow: hidden;
+        font-size: 1rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html:root .rt-ops-panel[data-ops-panel] .rt-fenster-eingang > .rt-ops-panel__footer {
+        padding-block: var(--rt-space-2, 8px);
+    }
+}

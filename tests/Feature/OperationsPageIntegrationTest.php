@@ -96,6 +96,18 @@ class OperationsPageIntegrationTest extends TestCase
         $this->assertSame('3', $query['revision']);
     }
 
+    public function test_jumps_from_the_work_list_offer_the_way_back(): void
+    {
+        $task = PersonnelTask::create(['user_id' => $this->employee->id, 'assigned_to' => $this->admin->id, 'type' => 'task', 'title' => 'Synthetic task', 'status' => 'open', 'revision' => 1, 'created_by' => $this->admin->id]);
+        $target = \Livewire\Livewire::actingAs($this->admin)->test(\App\Livewire\Operations\AttentionCenter::class)
+            ->call('openItem', 'task-'.$task->id)->effects['redirect'] ?? '';
+        $this->assertStringContainsString('back=attention', $target);
+
+        // Das Ziel nennt den Rückweg; ohne den Hinweis in der Adresse bleibt der Kopf wie bisher.
+        $this->get($target)->assertOk()->assertSee('Zurück zur Arbeitsliste')->assertSee(OperationsPages::url('attention'), false);
+        $this->get(OperationsPages::url('people'))->assertOk()->assertDontSee('Zurück zur Arbeitsliste');
+    }
+
     public function test_unknown_or_wrong_workforce_record_type_cannot_open_another_model(): void
     {
         Livewire::test(WorkforcePlanning::class, ['tab' => 'cases', 'context' => ['record' => 1, 'record_type' => 'availability-period']])->assertNotFound();
@@ -104,7 +116,10 @@ class OperationsPageIntegrationTest extends TestCase
     public function test_planning_select_and_personal_tools_render_supported_actions_and_single_page_heading(): void
     {
         $planning = $this->get(OperationsPages::url('planning', ['view' => 'staff']));
-        $planning->assertOk()->assertSee('@change="$wire.selectSection($event.target.value)"', false);
+        // Bis fünf Unterbereiche stehen als beschriftete Reiter in der Werkzeugzeile, darüber als Auswahl.
+        $planning->assertOk()->assertSee('data-planning-sections', false)->assertSee('data-toggle-value="offers"', false)
+            ->assertDontSee('@change="$wire.selectSection($event.target.value)"', false);
+        $this->get(OperationsPages::url('planning', ['view' => 'tools']))->assertOk()->assertSee('@change="$wire.selectSection($event.target.value)"', false);
         $people = $this->get(OperationsPages::url('people'));
         $people->assertOk();
         $document = new \DOMDocument;

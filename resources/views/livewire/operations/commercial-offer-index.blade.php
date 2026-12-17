@@ -37,6 +37,6 @@
     </x-tables.table>
     @if($headerInPage)<div data-disposition-list-pagination><x-tables.pagination :paginator="$offers" table-key="case-offers" label="Angebotsseiten" /></div>@else<x-tables.pagination :paginator="$offers" table-key="case-offers" label="Angebotsseiten" />@endif
     @if($selectedId)
-        <livewire:operations.commercial-offers :subject-type="$selectedSubjectType" :subject-id="$selectedSubjectId" :initial-offer-id="$selectedId" :show-list="false" :key="'case-offer-detail-'.$selectedId.'-'.$detailGeneration" />
+        <livewire:operations.commercial-offers :subject-type="$selectedSubjectType" :subject-id="$selectedSubjectId" :initial-offer-id="$selectedId" :show-list="false" host="index" :key="'case-offer-detail-'.$selectedId.'-'.$detailGeneration" />
     @endif
 </section>

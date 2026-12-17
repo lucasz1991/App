@@ -220,6 +220,10 @@ class InquiryInbox extends Component
     {
         $this->access();
         $record = $this->scopedQuery()->findOrFail($id);
+        // Ohne URL-Zustand (nicht konsolidiert) beginnt ein anderer Vorgang wieder im Reiter „Übersicht“.
+        if (! $this->consolidated && $this->selectedId !== $id) {
+            $this->detailSection = 'overview';
+        }
         $this->selectedId = $id;
         $this->detailOpen = true;
         $this->revision = $record->revision;

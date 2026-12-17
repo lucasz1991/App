@@ -1,0 +1,200 @@
+/*
+ * Disposition · Fenster und Formulare für Aufträge/Leistungen und Schichten
+ * (Dispositionsplan Teil 2, Phase 6).
+ *
+ * Das gemeinsame Gerüst der Detailfenster (Kopf mit Kennzeile und Status, Reiter,
+ * Fuß mit Verweisen und Aktionen, Personenzeilen, aufklappbare Zusätze) steht in
+ * operations-panel.css. Hier steht nur, was zu den Fenstern dieses Bereichs gehört:
+ *
+ *   1 · Formularaufbau in Dialogen (Abschnitte, „Weitere Angaben“)
+ *   2 · Leistungsdetails
+ *   3 · Schwebende Knöpfe (Assistent, Chat): Fußleisten und Listenrand freihalten
+ *
+ * Eigene Variablen liegen an den Bauteilen, nicht an :root/html.
+ */
+
+/* ---------------------------------------------------------------------
+ * 1 · Formularaufbau in Dialogen
+ * ------------------------------------------------------------------- */
+.rt-fenster-form {
+    --fenster-line: var(--rt-color-line, #e1e6ed);
+    --fenster-text: var(--rt-color-text, #172033);
+    --fenster-muted: var(--rt-color-muted, #5d6b7c);
+    display: grid;
+    gap: var(--rt-space-6, 24px);
+    min-width: 0;
+}
+
+.rt-fenster-form__section {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* Abschnitte werden durch eine Linie getrennt, nicht durch Kästen: der Dialog bleibt ruhig. */
+.rt-fenster-form__section + .rt-fenster-form__section {
+    padding-top: var(--rt-space-5, 20px);
+    border-top: 1px solid var(--fenster-line);
+}
+
+.rt-fenster-form__legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    float: left; /* legend aus dem Rahmenfluss des fieldset lösen, damit Abstand und Linie normal greifen */
+    width: 100%;
+    margin: 0 0 var(--rt-space-4, 16px);
+    padding: 0;
+    color: var(--fenster-text);
+    font-size: var(--rt-text-card, 1rem);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.rt-fenster-form__legend + * {
+    clear: both;
+}
+
+.rt-fenster-form__meta {
+    color: var(--fenster-muted);
+    font-size: var(--rt-text-meta, 0.75rem);
+    font-weight: 500;
+}
+
+/* „Weitere Angaben“: selten gebrauchte Felder (Zeitzone) eingeklappt am Formularende. */
+.rt-fenster-more {
+    --fenster-line: var(--rt-color-line, #e1e6ed);
+    --fenster-text: var(--rt-color-text, #172033);
+    --fenster-muted: var(--rt-color-muted, #5d6b7c);
+    --fenster-tint: var(--rt-color-surface-muted, #f5f7fa);
+    --fenster-accent: var(--rt-color-accent, #e4002b);
+    min-width: 0;
+    border: 1px solid var(--fenster-line);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--fenster-tint);
+}
+
+.rt-fenster-more > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 var(--rt-space-4, 16px);
+    border-radius: inherit;
+    color: var(--fenster-text);
+    font-size: var(--rt-text-body, 0.875rem);
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+    /* display:flex nimmt dem summary das Dreieck – ein eigener Winkel zeigt den Zustand. */
+    list-style: none;
+}
+
+.rt-fenster-more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.rt-fenster-more > summary::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 6px 0 2px;
+    border-right: 2px solid var(--fenster-muted);
+    border-bottom: 2px solid var(--fenster-muted);
+    transform: rotate(-45deg);
+}
+
+.rt-fenster-more[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+.rt-fenster-more > summary > span {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fenster-muted);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rt-fenster-more > summary:focus-visible {
+    outline: 2px solid var(--fenster-accent);
+    outline-offset: -3px;
+}
+
+.rt-fenster-more__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--rt-space-4, 16px);
+    min-width: 0;
+    padding: var(--rt-space-1, 4px) var(--rt-space-4, 16px) var(--rt-space-4, 16px);
+}
+
+@media (max-width: 600px) {
+    .rt-fenster-more__grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ---------------------------------------------------------------------
+ * 2 · Leistungsdetails
+ * ------------------------------------------------------------------- */
+
+/* Eckdaten (Leistungsart · Bedarf · Priorität) über der Übersicht – bisher Fußnotiz. */
+/* Zwei Klassen: .rt-ops p setzt alle Absatzabstände auf 0. */
+.rt-service-detail-section > .rt-service-detail-facts {
+    margin: 0 0 var(--rt-space-4, 16px);
+    color: var(--panel-muted, var(--rt-color-muted, #5d6b7c));
+    font-size: var(--rt-text-meta, 0.75rem);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------
+ * 3 · Schwebende Knöpfe (Assistent, Chat)
+ * ------------------------------------------------------------------- */
+
+/*
+ * „Noch zu verteilen“: Die Fußleiste ist als Hindernis markiert
+ * (data-floating-launcher-obstacle); die Knöpfe rücken darüber. Der bisher
+ * freigehaltene Platz in der Leiste (92 px, schmal 72 px) entfällt damit.
+ */
+body:has(.rt-ai-assist__stage) .rt-shift-distribution--side .rt-shift-distribution__footer[data-floating-launcher-obstacle] {
+    padding-right: 8px;
+}
+
+@media (max-width: 1100px) {
+    body:has(.rt-ai-assist__stage) .rt-shift-distribution--side .rt-shift-distribution__footer[data-floating-launcher-obstacle] {
+        padding-right: 4px;
+    }
+}
+
+/* Die Knöpfe stehen dann über der Fußleiste am rechten Rand der Liste: der letzte Eintrag
+   lässt sich an ihnen vorbei nach oben rollen. */
+body:has([data-rt-floating-launcher-item]) .rt-shift-distribution--side:has(.rt-shift-distribution__footer[data-floating-launcher-obstacle]) .rt-shift-distribution__group {
+    padding-bottom: 144px;
+}
+
+/*
+ * Tablet, Leistungsliste: Status und der Hinweis „Plätze offen“ stehen am rechten Kartenrand –
+ * genau unter den Knöpfen. Rechts bleibt deshalb ein Rand in Knopfbreite frei. Am Telefon reiht
+ * die untere Navigation die Knöpfe ein (Plan Teil 1); liegen sie links, braucht es den Rand nicht.
+ */
+@media (min-width: 601px) and (max-width: 1023px) {
+    html:not([data-rt-launcher-side='left']) body:has([data-rt-floating-launcher-item]) .rt-orders-list[data-orders-list-scroll] .rt-service-table :is(.rt-table-head, .rt-table-row) {
+        padding-right: 56px;
+    }
+}
+
+/*
+ * Dunkles Design: Der Assistent-Knopf erbte die helle Standardfläche (weiß) – sowohl der
+ * Dispositions-Assistent als auch der allgemeine Assistent. Beide nutzen dieselben Werte wie
+ * der Chat-Knopf daneben (--comm-surface / --comm-line in communication-module.css).
+ */
+html.dark :is(.rt-ai-assist__launcher, .rt-chatbot__pet-launcher) {
+    --rt-floating-surface: #17212d;
+    --rt-floating-line: #2b3847;
+}

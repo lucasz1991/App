@@ -182,7 +182,9 @@
         </section>
     @endif
 
-    <footer class="rt-shift-distribution__footer" aria-label="Offene Planung – Aktionen"
+    {{-- data-floating-launcher-obstacle: die schwebenden Knöpfe (Assistent, Chat) rücken über diese Fußleiste,
+         statt sie zu überdecken (Ausweichlogik in x-ui.floating.launcher-group). --}}
+    <footer class="rt-shift-distribution__footer" data-floating-launcher-obstacle aria-label="Offene Planung – Aktionen"
         wire:loading.attr="inert" wire:loading.class="opacity-50"
         wire:target="selectDistributionShift,assignFromDistribution,previousPage,nextPage,applyPeriod,movePeriod,currentWeek,rangeFrom,rangeTo,setView">
         <div class="rt-shift-distribution__footer-actions" role="group" aria-label="Schichtplanung"

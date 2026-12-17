@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Operations;
 
+use App\Livewire\Concerns\ResetsPageOnFilterChange;
 use App\Livewire\Operations\Concerns\EditsRotationCycleForm;
 use App\Livewire\Operations\Concerns\PreviewsPlanProposals;
 use App\Models\PlanningTeam;
@@ -16,8 +17,15 @@ use App\Models\WorkforcePool;
 use App\Services\Operations\PlanningCapacityService;
 use App\Services\Operations\PlanningEnhancementService;
 use App\Services\Operations\RotationPlanningService;
+use App\Support\Operations\PlanningOverview;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithoutUrlPagination;
+use Livewire\WithPagination;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Planungswerkzeuge der Disposition: Kapazität, Qualifikationsbündel, Verteilung,
@@ -27,10 +35,19 @@ use Livewire\Component;
  * Formulardialog; deshalb bleibt es eine Komponente. In Concerns liegen:
  *   - EditsRotationCycleForm (Zyklusdienste und Ausnahmen im Rotationsformular)
  *   - PreviewsPlanProposals  (Vorschau, Übernahme als Planvariante, Variantenfreigabe)
+ *
+ * Der Reiter „Kapazität“ hat eine Filterzeile, die sofort wirkt, Kennzahlen für den
+ * gewählten Zeitraum und eine Dienstliste in Seiten zu je 25 (Unterdeckung zuerst).
  */
 class PlanningEnhancements extends Component
 {
-    use EditsRotationCycleForm, PreviewsPlanProposals;
+    // Ohne Seitenzahl in der Adresse: Zeitraum und Filter stehen dort auch nicht, die Zahl allein wäre beim Neuladen falsch.
+    use EditsRotationCycleForm, PreviewsPlanProposals, ResetsPageOnFilterChange, WithoutUrlPagination, WithPagination;
+
+    /** Seitenname der Dienstliste. „page“ ist auf den Dispositionsseiten bereits ein Routenparameter. */
+    public const CAPACITY_PAGE = 'capacityPage';
+
+    public const CAPACITY_PER_PAGE = 25;
 
     #[Locked]
     public bool $personal = false;
@@ -69,6 +86,10 @@ class PlanningEnhancements extends Component
 
     public array $filters = ['location' => '', 'role' => '', 'pool_id' => null];
 
+    /** Kapazität: nur Dienste mit Unterdeckung zeigen. */
+    #[Locked]
+    public bool $shortOnly = false;
+
     public array $unfavourableRoles = [];
 
     public array $goals = ['wish_weight' => 30, 'load_weight' => 1, 'night_weight' => 10, 'weekend_weight' => 10, 'night_start' => '22:00', 'night_end' => '06:00'];
@@ -78,9 +99,50 @@ class PlanningEnhancements extends Component
         $this->personal = $personal;
         $this->embedded = $embedded;
         $this->access();
-        $this->from = now()->startOfWeek()->toDateString();
-        $this->until = now()->startOfWeek()->addWeeks(4)->subDay()->toDateString();
+        [$this->from, $this->until] = PlanningOverview::period();
         $this->setTab($tab);
+    }
+
+    /** Zeitraum, Tätigkeit, Standort und Pool wirken sofort; die Dienstliste beginnt dann wieder auf Seite 1. */
+    protected function pageResetProperties(): array
+    {
+        return ['filters', 'from', 'until'];
+    }
+
+    protected function filterPageName(): string
+    {
+        return self::CAPACITY_PAGE;
+    }
+
+    protected function beforeFilterReset(string $property): void
+    {
+        $this->access();
+    }
+
+    /** Übernimmt den Zeitraum aus der Filterzeile der Kapazität. */
+    public function applyPeriod(string $from, string $until): void
+    {
+        $this->access();
+        abort_unless($this->tab === 'capacity', 422);
+        try {
+            // Format und Höchstdauer (94 Tage) prüft der Dienst – dieselbe Grenze wie beim Laden der Liste.
+            app(PlanningCapacityService::class)->range($from, $until);
+        } catch (HttpException) {
+            throw ValidationException::withMessages(['until' => 'Bitte höchstens 94 Tage auswählen.']);
+        }
+        $this->from = $from;
+        $this->until = $until;
+        $this->resetPage(self::CAPACITY_PAGE);
+        $this->resetValidation(['from', 'until']);
+    }
+
+    /** Schalter „Nur Unterdeckung“ – auch über die Kennzahl „Unterdeckung“. */
+    public function toggleShortOnly(): void
+    {
+        $this->access();
+        abort_unless($this->tab === 'capacity', 422);
+        $this->shortOnly = ! $this->shortOnly;
+        $this->resetPage(self::CAPACITY_PAGE);
     }
 
     private function access(): void
@@ -180,11 +242,74 @@ class PlanningEnhancements extends Component
         $this->access();
         $actor = auth()->user();
         $capacity = app(PlanningCapacityService::class);
-        $matrix = $this->tab === 'capacity' ? $capacity->matrix($this->from, $this->until, array_map(fn ($v) => $v === '' ? null : $v, $this->filters), $actor) : ['duties' => [], 'demands' => [], 'weeks' => []];
+        $pools = WorkforcePool::where('is_active', true)->orderBy('name')->get();
+        $capacityView = $this->tab === 'capacity' ? $this->capacityView($capacity, $actor, $pools) : null;
+        $matrix = $capacityView['matrix'] ?? ['duties' => [], 'demands' => [], 'weeks' => [], 'limited' => false];
         $rows = match ($this->tab) {
-            'bundles' => QualificationBundle::orderBy('name')->orderByDesc('version')->limit(200)->get(),'teams' => PlanningTeam::orderBy('name')->limit(200)->get(),'rotations' => RotationCycle::orderBy('name')->limit(200)->get(),'chains' => ShiftDependency::orderByDesc('id')->limit(200)->get(),'positions' => collect($capacity->positions($this->from, $actor))->map(fn ($r) => (object) $r),'fairness' => collect($capacity->fairness($this->from, $this->until, ['night_start' => $this->goals['night_start'], 'night_end' => $this->goals['night_end'], 'unfavourable_roles' => $this->unfavourableRoles], $actor))->map(fn ($r) => (object) $r),default => collect($matrix['duties'])->map(fn ($r) => (object) $r)
+            'bundles' => QualificationBundle::orderBy('name')->orderByDesc('version')->limit(200)->get(),'teams' => PlanningTeam::orderBy('name')->limit(200)->get(),'rotations' => RotationCycle::orderBy('name')->limit(200)->get(),'chains' => ShiftDependency::orderByDesc('id')->limit(200)->get(),'positions' => collect($capacity->positions($this->from, $actor))->map(fn ($r) => (object) $r),'fairness' => collect($capacity->fairness($this->from, $this->until, ['night_start' => $this->goals['night_start'], 'night_end' => $this->goals['night_end'], 'unfavourable_roles' => $this->unfavourableRoles], $actor))->map(fn ($r) => (object) $r),default => $capacityView['items'] ?? collect()
         };
 
-        return view('livewire.operations.planning-enhancements', ['items' => $rows, 'matrix' => $matrix, 'people' => User::dutyStaff()->orderBy('name')->get(), 'types' => QualificationType::where('is_active', true)->orderBy('name')->get(), 'shifts' => Shift::notCancelled()->where('starts_at', '>=', now()->utc())->orderBy('starts_at')->limit(500)->get(), 'teams' => PlanningTeam::where('is_active', true)->orderBy('name')->get(), 'pools' => WorkforcePool::where('is_active', true)->orderBy('name')->get(), 'variants' => $this->tab === 'optimizer' ? PlanVariant::whereIn('status', ['draft', 'approved'])->orderByDesc('id')->limit(100)->get() : collect()]);
+        return view('livewire.operations.planning-enhancements', ['items' => $rows, 'matrix' => $matrix, 'people' => User::dutyStaff()->orderBy('name')->get(), 'types' => QualificationType::where('is_active', true)->orderBy('name')->get(), 'shifts' => $this->tab === 'capacity' && ! $this->formOpen ? collect() : Shift::notCancelled()->where('starts_at', '>=', now()->utc())->orderBy('starts_at')->limit(500)->get(), 'teams' => PlanningTeam::where('is_active', true)->orderBy('name')->get(), 'pools' => $pools, 'variants' => $this->tab === 'optimizer' ? PlanVariant::whereIn('status', ['draft', 'approved'])->orderByDesc('id')->limit(100)->get() : collect(),
+            'capacitySummary' => $capacityView['summary'] ?? null, 'capacityOptions' => $capacityView['options'] ?? ['roles' => [], 'locations' => []], 'capacityPeriodError' => $capacityView['periodError'] ?? null, 'capacityPeriodLabel' => $capacityView['periodLabel'] ?? '']);
+    }
+
+    /**
+     * Daten des Reiters „Kapazität“: geprüfte Filter, Kennzahlen des Zeitraums und die
+     * Dienstliste – Unterdeckung zuerst (größte zuerst), dann nach Beginn, 25 je Seite.
+     *
+     * @return array{matrix: array, items: LengthAwarePaginator, summary: array, options: array, periodError: ?string, periodLabel: string}
+     */
+    private function capacityView(PlanningCapacityService $capacity, User $actor, Collection $pools): array
+    {
+        $options = ['roles' => [], 'locations' => []];
+        $periodError = null;
+        $periodLabel = 'Zeitraum wählen';
+        try {
+            [$start, $end] = $capacity->range($this->from, $this->until);
+            // $end ist der Tag nach „Bis“.
+            $periodLabel = $start->format('d.m.').' – '.$end->subDay()->format('d.m.Y');
+            // Auswahl aus den Diensten des Zeitraums statt Freitext.
+            foreach (['roles' => 'role_name', 'locations' => 'location_name'] as $key => $column) {
+                $options[$key] = Shift::notCancelled()->during($start, $end)->whereNotNull($column)->where($column, '!=', '')->distinct()->orderBy($column)->limit(200)->pluck($column)->all();
+            }
+        } catch (ValidationException|HttpException) {
+            // „from“/„until“ sind auch per wire:model erreichbar: ungültige Werte laden keine Liste.
+            $periodError = 'Der Zeitraum ist ungültig. Bitte einen Zeitraum von höchstens 94 Tagen wählen.';
+        }
+
+        // Filterwerte aus dem Browser gelten nur, wenn sie in den angebotenen Listen stehen.
+        $poolId = $this->filters['pool_id'] ?? null;
+        $poolId = is_scalar($poolId) && ctype_digit((string) $poolId) ? (int) $poolId : 0;
+        $this->filters = [
+            'location' => in_array($this->filters['location'] ?? '', $options['locations'], true) ? $this->filters['location'] : '',
+            'role' => in_array($this->filters['role'] ?? '', $options['roles'], true) ? $this->filters['role'] : '',
+            'pool_id' => $pools->contains('id', $poolId) ? $poolId : null,
+        ];
+
+        $matrix = $periodError === null
+            ? $capacity->matrix($this->from, $this->until, array_map(fn ($value) => $value === '' ? null : $value, $this->filters), $actor)
+            : ['duties' => [], 'demands' => [], 'weeks' => [], 'limited' => false];
+        $duties = collect($matrix['duties'])->values();
+        // Der Dienst liefert nach Beginn sortiert; „position“ hält diese Reihenfolge innerhalb gleicher Unterdeckung.
+        $sorted = $duties->map(fn (array $row, int $index) => $row + ['position' => $index])
+            ->sort(fn (array $a, array $b) => [$b['missing'], $a['position']] <=> [$a['missing'], $b['position']])->values();
+        if ($this->shortOnly) {
+            $sorted = $sorted->where('missing', '>', 0)->values();
+        }
+
+        // Die Seitenzahl kommt aus dem Browser: auf den vorhandenen Bereich begrenzen.
+        $lastPage = max(1, (int) ceil($sorted->count() / self::CAPACITY_PER_PAGE));
+        $requested = $this->getPage(self::CAPACITY_PAGE);
+        $page = min(max(1, is_numeric($requested) ? (int) $requested : 1), $lastPage);
+        if ($requested !== $page) {
+            $this->setPage($page, self::CAPACITY_PAGE);
+        }
+        // Die Tabelle braucht eine Zahl als Zeilenschlüssel; der Dienst liefert „shift-<id>“.
+        $items = new LengthAwarePaginator(
+            $sorted->forPage($page, self::CAPACITY_PER_PAGE)->values()->map(fn (array $row) => (object) (['id' => (int) substr((string) $row['id'], 6)] + $row)),
+            $sorted->count(), self::CAPACITY_PER_PAGE, $page, ['path' => request()->url(), 'pageName' => self::CAPACITY_PAGE],
+        );
+
+        return ['matrix' => $matrix, 'items' => $items, 'summary' => PlanningCapacityService::summarize($duties), 'options' => $options, 'periodError' => $periodError, 'periodLabel' => $periodLabel];
     }
 }

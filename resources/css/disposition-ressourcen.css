@@ -1,0 +1,322 @@
+/*
+ * Disposition – Ressourcen & Kapazität (Phase 4 des Optimierungsplans)
+ * =====================================================================
+ * Eigene Stilschicht für zwei Ansichten der Seite „Ressourcen & Kapazität“:
+ *   1 Filterzeile „Bedarf & Kapazität“   .rt-res-filters (im kompakten Seitenkopf)
+ *   2 Liste der Dienste                  .rt-res-capacity, .rt-res-short, .rt-res-risk
+ *   3 Fuß der Liste                      .rt-res-footer
+ *   4 Übersicht                          .rt-res-overview, .rt-res-entry, .rt-res-links
+ *
+ * Farben, Rundungen, Abstände und Kontrollhöhen kommen aus tokens.css und
+ * disposition-grunddesign.css (--rt-color-*, --rt-radius-*, --rt-space-*,
+ * --rt-control-h). Die Tokens wechseln unter html.dark selbst, deshalb gibt
+ * es hier keine eigenen Dunkel-Regeln. Die Kennzahl-Kacheln (.rt-ops-kpi)
+ * gehören nicht hierher.
+ *
+ * Mindestschrift 12 px, Klickziele mindestens 40 px.
+ */
+
+/* =====================================================================
+ * 1 · Filterzeile: Zeitraum, Tätigkeit, Standort, Pool, „Nur Unterdeckung“
+ * Ab 768 px eine Zeile, die bei knapper Breite in eine zweite umbricht –
+ * mit der Maus bleibt so jedes Feld erreichbar. Darunter (Telefon) bleibt
+ * sie einzeilig und rollt waagerecht; die Auswahllisten öffnen sich als
+ * eigene Ebene und werden davon nicht beschnitten.
+ * ===================================================================== */
+.rt-res-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--rt-space-2, 8px);
+    min-width: 0;
+    max-width: 100%;
+}
+.rt-res-filters > * { flex: 0 0 auto; }
+
+@media (max-width: 767.98px) {
+    .rt-res-filters {
+        flex-wrap: nowrap;
+        /* 3 px Rand, damit der Fokusrahmen im Rollbereich nicht abgeschnitten wird */
+        margin: -3px;
+        padding: 3px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .rt-res-filters::-webkit-scrollbar { display: none; }
+}
+
+/* Zeitraum als ein Knopf (x-ui.buttons.button-basic mode="plain": Optik nur von hier) */
+.rt-res-period {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--rt-space-2, 8px);
+    min-width: 0;
+    height: var(--rt-control-h, 44px);
+    min-height: var(--rt-control-h, 44px);
+    padding: var(--rt-space-1, 4px) var(--rt-space-3, 12px);
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--rt-color-surface);
+    color: var(--rt-color-text);
+    box-shadow: 0 1px 2px rgb(24 32 53 / 0.04);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 180ms var(--rt-ease-spring, ease), background-color 180ms var(--rt-ease-spring, ease);
+}
+.rt-res-period:is(:hover, [aria-expanded='true']) {
+    border-color: var(--rt-color-line-strong);
+    background: var(--rt-color-surface-muted);
+}
+.rt-res-period:focus-visible { outline: 2px solid var(--rt-color-accent); outline-offset: 2px; }
+.rt-res-period > i:first-child { color: var(--rt-color-accent); }
+.rt-res-period__label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+.rt-res-period__chevron {
+    color: var(--rt-color-muted);
+    font-size: 0.75rem;
+}
+
+/* Auswahlfelder: feste Breite, damit die Zeile beim Wechsel der Auswahl nicht springt */
+.rt-res-filters__select { width: 10.5rem; }
+.rt-res-filters__select--pool { width: 9rem; }
+@media (min-width: 1440px) {
+    .rt-res-filters__select { width: 11.5rem; }
+    .rt-res-filters__select--pool { width: 9.5rem; }
+}
+.rt-res-filters__select [role='combobox'] {
+    height: var(--rt-control-h, 44px);
+    min-height: var(--rt-control-h, 44px);
+    font-size: 0.8125rem;
+}
+/* Im kompakten Seitenkopf gelten dessen Maße: 10 px Rundung und 12 px Schrift wie bei den Auswahlfeldern dort. */
+.rt-page-header--compact .rt-res-period { border-radius: 10px; }
+.rt-page-header--compact :is(.rt-res-period__label, .rt-res-toggle) { font-size: 0.75rem; }
+.rt-res-filters__select [role='combobox'] > i:first-child { color: var(--rt-color-muted); }
+
+/* Schalter „Nur Unterdeckung“ mit Anzahl. Der gedrückte Zustand ist am Haken
+   erkennbar, nicht nur an der Farbe. */
+.rt-res-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--rt-space-2, 8px);
+    height: var(--rt-control-h, 44px);
+    min-height: var(--rt-control-h, 44px);
+    padding: 0 var(--rt-space-3, 12px) 0 var(--rt-space-4, 16px);
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-full, 999px);
+    background: var(--rt-color-surface);
+    color: var(--rt-color-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 180ms var(--rt-ease-spring, ease), background-color 180ms var(--rt-ease-spring, ease);
+}
+.rt-res-toggle > i { width: 1rem; color: var(--rt-color-muted); text-align: center; }
+.rt-res-toggle:hover { border-color: var(--rt-color-line-strong); background: var(--rt-color-surface-muted); }
+.rt-res-toggle:focus-visible { outline: 2px solid var(--rt-color-accent); outline-offset: 2px; }
+.rt-res-toggle[aria-busy='true'] { opacity: 0.7; }
+.rt-res-toggle__count {
+    min-width: 1.5rem;
+    padding: 2px 6px;
+    border-radius: var(--rt-radius-full, 999px);
+    background: var(--rt-color-surface-muted);
+    color: var(--rt-color-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+.rt-res-toggle[aria-pressed='true'] {
+    border-color: var(--rt-color-accent);
+    background: var(--rt-color-accent-soft);
+}
+.rt-res-toggle[aria-pressed='true'] > i { color: var(--rt-color-accent); }
+.rt-res-toggle[aria-pressed='true'] .rt-res-toggle__count {
+    background: var(--rt-color-surface);
+    color: var(--rt-color-text);
+}
+
+/* =====================================================================
+ * 2 · Liste der Dienste
+ * ===================================================================== */
+.rt-res-capacity {
+    /* Rot der Unterdeckung: Akzent, zur Schriftfarbe hin abgedunkelt bzw. im
+       dunklen Design aufgehellt – Kontrast auf der weichen Akzentfläche über 4,5:1. */
+    --rt-res-danger: color-mix(in srgb, var(--rt-color-accent) 78%, var(--rt-color-text));
+    --rt-res-danger-soft: var(--rt-color-accent-soft);
+    --rt-res-danger-line: color-mix(in srgb, var(--rt-color-accent) 40%, transparent);
+}
+
+/* Unterdeckung als Minuszahl in einer Marke: auch ohne Farbe erkennbar */
+.rt-res-short {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    padding: 2px var(--rt-space-2, 8px);
+    border: 1px solid var(--rt-res-danger-line);
+    border-radius: var(--rt-radius-sm, 8px);
+    background: var(--rt-res-danger-soft);
+    color: var(--rt-res-danger);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+/* Nachweisrisiko: gelbe Marke, sobald mindestens einem Mitarbeiter ein Nachweis fehlt */
+.rt-res-risk {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    padding: 2px var(--rt-space-2, 8px);
+    border: 1px solid var(--rt-color-warning-line, var(--rt-color-line-strong));
+    border-radius: var(--rt-radius-sm, 8px);
+    background: var(--rt-color-warning-soft, var(--rt-color-surface-muted));
+    color: var(--rt-color-warning, var(--rt-color-text));
+    font-size: 0.8125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+}
+
+.rt-res-zero { color: var(--rt-color-muted); font-variant-numeric: tabular-nums; }
+.rt-res-num { font-variant-numeric: tabular-nums; }
+
+/* Zeile mit Unterdeckung: getönte Fläche und Balken am linken Rand.
+   html:root hebt die Regel über html.dark .rt-table-frame .rt-table-row (app.css). */
+html:root .rt-res-capacity .rt-table-row:has([data-rt-res-short]) {
+    background: color-mix(in srgb, var(--rt-res-danger-soft) 55%, var(--rt-color-surface));
+    box-shadow: inset 3px 0 0 var(--rt-color-accent);
+}
+
+@media (min-width: 768px) {
+    /* Zahlenspalten rechtsbündig – Kopf und Zelle. Die ersten drei Spalten sind Text. */
+    .rt-res-capacity .rt-table-head > [role='columnheader']:nth-child(n + 4),
+    .rt-res-capacity .rt-table-row-grid > .rt-res-num {
+        text-align: right;
+    }
+}
+
+/* Telefon: Die sechs Zahlen stehen als 3 × 2 Felder (Bezeichnung über Wert)
+   statt als sechs Zeilen untereinander – eine Karte bleibt rund 200 px hoch. */
+@media (max-width: 639.98px) {
+    html:root .rt-res-capacity .rt-table-row-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        column-gap: var(--rt-space-2, 8px);
+    }
+    /* !important, weil app.css jede Zelle mit grid-column: 1 / -1 !important über die volle Breite zieht. */
+    html:root .rt-res-capacity .rt-table-row-grid > .rt-res-num[data-rt-table-label]:not(.hidden) {
+        grid-column: auto !important;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-height: 0;
+        padding: var(--rt-space-2, 8px) var(--rt-space-1, 4px);
+        border-bottom: 0;
+    }
+    html:root .rt-res-capacity .rt-table-row-grid > .rt-res-num[data-rt-table-label]:not(.hidden)::before {
+        flex: 0 0 auto;
+        padding-top: 0;
+    }
+}
+
+/* Mobile Zellbezeichnungen der Liste: 12 px statt 10 px (table-records.css) */
+@media (max-width: 767.98px) {
+    html:root .rt-res-capacity .rt-table-row-grid > [data-rt-table-label]:not(.hidden)::before {
+        font-size: 0.75rem;
+        letter-spacing: 0.03em;
+    }
+}
+
+/* In den drei schmalen Feldern stehen die Bezeichnungen in normaler Schreibweise: Versalien mit Sperrung
+   passen bei 390 px nicht („UNTERDECKUN-G“, „NACHWEISRISI-KO“). Steht nach der 12-px-Regel, damit sie gewinnt. */
+@media (max-width: 639.98px) {
+    html:root .rt-res-capacity .rt-table-row-grid > .rt-res-num[data-rt-table-label]:not(.hidden)::before {
+        letter-spacing: 0;
+        text-transform: none;
+        overflow-wrap: normal;
+        hyphens: auto;
+    }
+}
+
+/* =====================================================================
+ * 3 · Fuß der Liste: Blätterleiste und Hinweis zur Reihenfolge
+ * Der Rahmen (Linie, Fläche, Rundung) kommt aus table-surface.css, sobald
+ * der Fuß direkt auf die Tabelle folgt und die Blätterleiste enthält.
+ * ===================================================================== */
+.rt-res-footer__note {
+    margin: 0;
+    padding-bottom: var(--rt-space-3, 12px);
+    color: var(--rt-color-muted);
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+/* =====================================================================
+ * 4 · Übersicht: Kennzahlen, Einstieg über den Auftrag, weitere Ansichten
+ * ===================================================================== */
+.rt-res-overview { min-width: 0; }
+
+/* Einstiegskarte: Text links, die drei Knöpfe rechts – schmal untereinander */
+.rt-res-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--rt-space-3, 12px) var(--rt-space-6, 24px);
+}
+.rt-res-entry__text { flex: 1 1 22rem; min-width: 0; }
+.rt-res-entry__text > p { margin: var(--rt-space-1, 4px) 0 0; }
+.rt-res-entry__actions { flex: 0 1 auto; }
+
+/* Weitere Ansichten: knappe Zeilen, je nach Breite ein- bis vierspaltig */
+.rt-res-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--rt-space-2, 8px) var(--rt-space-3, 12px);
+    margin: 0;
+}
+.rt-res-links__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--rt-space-3, 12px);
+    min-width: 0;
+    min-height: 56px;
+    padding: var(--rt-space-1, 4px) var(--rt-space-2, 8px) var(--rt-space-1, 4px) var(--rt-space-3, 12px);
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--rt-color-surface-muted);
+}
+.rt-res-links__row > dt {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    color: var(--rt-color-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+/* Kurzbeschreibung unter dem Namen der Ansicht */
+.rt-res-links__row > dt > .ops-muted {
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.35;
+}
+.rt-res-links__row > dd { flex: none; margin: 0; }
+.rt-res-links__row > dd > .ops-muted { padding-right: var(--rt-space-1, 4px); }
+/* Klickziel der Zeilenknöpfe: mindestens 40 px (Tabellenregel der Planung setzt sonst 36 px) */
+.rt-res-links__row .rt-ui-button { min-height: 40px; }

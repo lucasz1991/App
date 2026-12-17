@@ -239,8 +239,11 @@
             $canPublish = $nativeOperations && ! $shiftPublished && ! $shiftClosed;
             $detailTabs = [
                 'overview' => ['label' => 'Übersicht', 'alert' => $canPublish],
-                'staffing' => ['label' => $nativeOperations ? 'Besetzung & Rückmeldungen' : 'Besetzung', 'count' => $shiftClosed ? null : $selectedReservedCount.'/'.$selectedShift->required_staff],
+                // Kurzbezeichnung fürs Telefon: mit ihr passen alle drei Reiter in 390 px.
+                'staffing' => ['label' => $nativeOperations ? 'Besetzung & Rückmeldungen' : 'Besetzung', 'compactLabel' => $nativeOperations ? 'Besetzung' : null, 'count' => $shiftClosed ? null : $selectedReservedCount.'/'.$selectedShift->required_staff],
             ];
+            $shiftParentLinks = $nativeOperations && $selectedShift->order && auth()->user()?->can('operations.manage');
+            $shiftPlanState = 'Revision '.$selectedShift->revision.' · '.($shiftPublished ? 'veröffentlicht' : ($selectedShift->published_revision ? 'veröffentlicht ist Revision '.$selectedShift->published_revision : 'noch nicht veröffentlicht'));
             if ($nativeOperations) {
                 if (\App\Support\Operations\PlanningSchema::ready()) {
                     $detailTabs['activity'] = ['label' => 'Aktivität'];
@@ -263,7 +266,7 @@
             <header class="rt-ops-panel__header" x-show="loading || error" style="display: none" data-shift-detail-placeholder>
                 <span class="rt-ops-panel__icon" aria-hidden="true"><i class="far fa-clock"></i></span>
                 <div class="rt-ops-panel__heading" aria-hidden="true">
-                    <span class="rt-ops-panel__eyebrow">Schichtdetails</span>
+                    <span class="rt-ops-panel__eyebrow">Schicht</span>
                     <span class="rt-ops-panel__skeleton rt-ops-panel__skeleton--title"></span>
                     <span class="rt-ops-panel__skeleton rt-ops-panel__skeleton--line"></span>
                 </div>
@@ -273,37 +276,29 @@
             </header>
 
             @if($selectedShift)
-                <x-operations.panel.header x-show="!loading && !error" eyebrow="Schichtdetails" :title="$selectedShift->title"
-                    :subtitle="collect([$selectedShift->order?->order_number, $selectedShift->order?->title, $selectedShift->order?->customer?->company_name])->filter()->implode(' · ')"
-                    icon="fa-clock" close-label="Schichtdetails schließen">
-                    <x-slot:actions>
-                        <x-ui.buttons.button-basic type="button" wire:click="editShift({{ $selectedShift->id }})" wire:loading.attr="disabled" wire:target="editShift" data-shift-detail-edit>
-                            <i wire:loading.remove wire:target="editShift" class="far fa-pen" aria-hidden="true"></i>
-                            <i wire:loading wire:target="editShift" class="far fa-spinner-third fa-spin" aria-hidden="true"></i>
-                            Bearbeiten
-                        </x-ui.buttons.button-basic>
-                    </x-slot:actions>
-                    <x-slot:meta>
-                        @if(filled($selectedShift->role_name))
-                            <span class="rt-ops-panel__fact"><i class="far fa-id-badge" aria-hidden="true"></i>{{ $selectedShift->activity_requirements['title'] ?? $selectedShift->role_name }}</span>
-                        @endif
+                {{-- Gemeinsames Gerüst: Art, Titel, Kennzeile, Status; „Schließen“ oben rechts, „Bearbeiten“ im Fuß. --}}
+                <x-operations.panel.header x-show="!loading && !error" eyebrow="Schicht" :title="$selectedShift->title" icon="fa-clock" close-label="Schichtdetails schließen">
+                    <x-slot:keyline>
                         @if($shiftWindow)
                             <span class="rt-ops-panel__fact rt-ops-panel__fact--strong"><i class="far fa-calendar" aria-hidden="true"></i><time datetime="{{ $shiftStart->toIso8601String() }}">{{ $shiftWindow }}</time></span>
                         @endif
                         @if(filled($shiftLocation))
-                            <span class="rt-ops-panel__fact"><i class="far fa-map-marker-alt" aria-hidden="true"></i>{{ $shiftLocation }}</span>
+                            <span class="rt-ops-panel__fact rt-ops-panel__fact--extra"><i class="far fa-map-marker-alt" aria-hidden="true"></i>{{ $shiftLocation }}</span>
                         @endif
-                        <span class="rt-ops-panel__meta-end">
-                            <x-operations.status :value="$selectedShift->status" />
-                            @unless($shiftClosed)
-                                <span class="rt-ops-panel__pill" data-tone="{{ $selectedReservedCount >= $selectedShift->required_staff ? 'success' : 'critical' }}">{{ $selectedReservedCount }}/{{ $selectedShift->required_staff }} eingeplant</span>
-                            @endunless
-                        </span>
-                    </x-slot:meta>
+                        @if(filled($selectedShift->role_name))
+                            <span class="rt-ops-panel__fact rt-ops-panel__fact--extra"><i class="far fa-id-badge" aria-hidden="true"></i>{{ $selectedShift->activity_requirements['title'] ?? $selectedShift->role_name }}</span>
+                        @endif
+                    </x-slot:keyline>
+                    <x-slot:status>
+                        <x-operations.status :value="$selectedShift->status" />
+                        @unless($shiftClosed)
+                            <span class="rt-ops-panel__pill" data-tone="{{ $selectedReservedCount >= $selectedShift->required_staff ? 'success' : 'critical' }}"><span class="rt-ops-panel__pill-short" aria-hidden="true">{{ $selectedReservedCount }}/{{ $selectedShift->required_staff }}</span><span class="rt-ops-panel__pill-full">{{ $selectedReservedCount }}/{{ $selectedShift->required_staff }} eingeplant</span></span>
+                        @endunless
+                    </x-slot:status>
                 </x-operations.panel.header>
-                <x-operations.panel.tabs x-show="!loading && !error" :tabs="$detailTabs" label="Bereiche der Schichtdetails" :id-prefix="$detailIdPrefix" />
+                <x-operations.panel.tabs x-show="!loading && !error" :tabs="$detailTabs" label="Bereiche der Schichtdetails" :id-prefix="$detailIdPrefix" :overflow-hint="true" />
             @else
-                <x-operations.panel.header x-show="!loading && !error" eyebrow="Schichtdetails" title="Keine Schicht ausgewählt" icon="fa-clock" close-label="Schichtdetails schließen" />
+                <x-operations.panel.header x-show="!loading && !error" eyebrow="Schicht" title="Keine Schicht ausgewählt" icon="fa-clock" close-label="Schichtdetails schließen" />
             @endif
 
             <div class="rt-ops-panel__body rt-modal-content" data-shift-detail-body>
@@ -338,64 +333,20 @@
                                     <x-tables.table :columns="[['label'=>'Feld','key'=>'label'],['label'=>'Bisher','key'=>'before'],['label'=>'Neu','key'=>'after']]" :items="collect($planChanges)->map(fn ($change, $key) => (object) ($change + ['id'=>$key]))" row-view="components.tables.rows.planning.plan-change-row" />
                                 </x-operations.panel.group>
                             @endif
-                            @if($detailOpen)
-                                <x-operations.panel.group title="Auftrag / Leistung" data-shift-parent-context>
-                                    @if($selectedShift->order)
-                                        <dl class="rt-ops-panel__rows">
-                                            <x-operations.panel.row label="Leistung">{{ $selectedShift->order->title }}</x-operations.panel.row>
-                                            <x-operations.panel.row label="Auftragsnummer">{{ $selectedShift->order->order_number ?: '—' }}</x-operations.panel.row>
-                                            <x-operations.panel.row label="Kunde">{{ $selectedShift->order->customer?->company_name ?: '—' }}</x-operations.panel.row>
-                                            <x-operations.panel.row label="Schichten"><span class="rt-ops-panel__num">{{ $selectedShift->order->shifts_count }}</span> {{ (int) $selectedShift->order->shifts_count === 1 ? 'Schicht insgesamt' : 'Schichten insgesamt' }}</x-operations.panel.row>
-                                        </dl>
-                                        @if($nativeOperations)
-                                            @can('operations.manage')
-                                                <div class="mt-3 flex flex-wrap gap-2">
-                                                    <x-ui.buttons.button-basic mode="link" size="sm" :href="\App\Support\Operations\OperationsPages::url('cases', ['view' => 'orders', 'section' => 'overview', 'order' => $selectedShift->order->id])" data-shift-parent-order-link><i class="far fa-briefcase" aria-hidden="true"></i>Auftrag öffnen</x-ui.buttons.button-basic>
-                                                    <x-ui.buttons.button-basic mode="link" size="sm" :href="\App\Support\Operations\OperationsPages::url('cases', ['view' => 'shifts', 'section' => 'plan', 'order' => $selectedShift->order->id])" data-shift-parent-shifts-link><i class="far fa-clock" aria-hidden="true"></i>Schichten dieser Leistung</x-ui.buttons.button-basic>
-                                                </div>
-                                            @endcan
-                                        @endif
-                                    @else
-                                        <p class="rt-ops-panel__text">Zugehöriger Auftrag nicht verfügbar.</p>
-                                    @endif
-                                </x-operations.panel.group>
-                            @endif
+                            {{-- Besetzung zuerst, Zeit & Ort als Text (Karte eingeklappt), dann der Auftrag –
+                                 derselbe Baustein wie im Kalender (x-operations.shift-overview). --}}
+                            <x-operations.shift-overview :shift="$selectedShift" :staffing="$selectedStaffing" :timezone="$displayTimezone" :native="$nativeOperations" :show-order="$detailOpen">
+                                @unless($shiftClosed)
+                                    <x-slot:crewActions>
+                                        <x-ui.buttons.button-basic type="button" size="sm" x-on:click="tab = 'staffing'" data-shift-overview-staffing>
+                                            <i class="far fa-user-edit" aria-hidden="true"></i>{{ $selectedStaffing->open ? 'Besetzen' : 'Besetzung ändern' }}
+                                        </x-ui.buttons.button-basic>
+                                    </x-slot:crewActions>
+                                @endunless
+                            </x-operations.shift-overview>
                             @if($detailOpen)
                                 @include('livewire.operations.partials.duty-proof-coverage', ['shift' => $selectedShift])
-                                <x-operations.panel.group title="Zeit & Ort" data-shift-detail-previews>
-                                    <div class="rt-ops-panel__previews">
-                                        @if($shiftStart && $shiftEnd)
-                                            <x-operations.timeline-mini-calendar :start="$shiftStart" :end="$shiftEnd" />
-                                        @else
-                                            <p class="rt-ops-panel__text">Kein vollständiger Zeitraum hinterlegt.</p>
-                                        @endif
-                                        <x-operations.timeline-mini-map :preview="\App\Support\Operations\TimelineLocationPreview::fromShift($selectedShift, true)" :location="$shiftLocation" />
-                                    </div>
-                                </x-operations.panel.group>
                             @endif
-                            <x-operations.panel.group title="Einsatz">
-                                <dl class="rt-ops-panel__rows">
-                                    <x-operations.panel.row label="Tätigkeit">{{ $selectedShift->activity_requirements['title'] ?? ($selectedShift->role_name ?: '—') }}</x-operations.panel.row>
-                                    <x-operations.panel.row label="Einsatzort">{{ $shiftLocation ?: 'Kein Einsatzort hinterlegt' }}</x-operations.panel.row>
-                                    <x-operations.panel.row label="Zeitfenster">
-                                        <span class="rt-ops-panel__num">{{ $shiftStart?->format('d.m.Y H:i') }} – {{ $shiftEnd?->format('d.m.Y H:i') }}</span>
-                                        <small>{{ $displayTimezone }}</small>
-                                    </x-operations.panel.row>
-                                    @if($nativeOperations)
-                                        <x-operations.panel.row label="Geplante Pause"><span class="rt-ops-panel__num">{{ (int) $selectedShift->planned_break_minutes }} Minuten</span></x-operations.panel.row>
-                                    @endif
-                                    <x-operations.panel.row label="Besetzung"><span class="rt-ops-panel__num">{{ $shiftClosed ? $selectedStaffing->plannedPlacesLabel() : $selectedReservedCount.' von '.$selectedStaffing->required.' eingeplant' }}</span></x-operations.panel.row>
-                                    @if($nativeOperations)
-                                        <x-operations.panel.row label="Qualifikationen der Schicht">
-                                            @if($selectedShift->qualifications->isNotEmpty())
-                                                <span class="rt-ops-panel__chips">@foreach($selectedShift->qualifications as $qualification)<x-ui.badge size="sm">{{ $qualification->name }}</x-ui.badge>@endforeach</span>
-                                            @else
-                                                Keine direkt hinterlegt
-                                            @endif
-                                        </x-operations.panel.row>
-                                    @endif
-                                </dl>
-                            </x-operations.panel.group>
                             @if(\App\Services\Operations\SiteSnapshotService::ready())
                                 <livewire:operations.routing-site-editor subject-type="shift" :subject-id="$selectedShift->id" :key="'routing-shift-'.$selectedShift->id.'-'.$selectedShift->revision" />
                             @endif
@@ -404,9 +355,22 @@
                                     <p class="rt-ops-panel__text">{{ $selectedShift->notes }}</p>
                                 </x-operations.panel.group>
                             @endif
-                            @if($nativeOperations && count($planChanges) && ($shiftPublished || $shiftClosed))
-                                <x-operations.panel.group title="Zuletzt veröffentlichte Änderungen">
-                                    <x-tables.table :columns="[['label'=>'Feld','key'=>'label'],['label'=>'Bisher','key'=>'before'],['label'=>'Neu','key'=>'after']]" :items="collect($planChanges)->map(fn ($change, $key) => (object) ($change + ['id'=>$key]))" row-view="components.tables.rows.planning.plan-change-row" />
+                            @if($nativeOperations && ! $canPublish)
+                                {{-- Nachschlagewissen: Stand in einer Zeile, die geänderten Felder erst auf Wunsch. --}}
+                                <x-operations.panel.group title="Planstand" :meta="$shiftPlanState" data-shift-plan-state>
+                                    @if(count($planChanges))
+                                        <details class="rt-ops-panel__more" data-shift-published-changes>
+                                            <summary>
+                                                <i class="far fa-chevron-right rt-ops-panel__more-chevron" aria-hidden="true"></i>
+                                                <span>{{ count($planChanges) }} {{ count($planChanges) === 1 ? 'zuletzt veröffentlichte Änderung' : 'zuletzt veröffentlichte Änderungen' }}</span>
+                                            </summary>
+                                            <div class="rt-ops-panel__more-body">
+                                                <x-tables.table :columns="[['label'=>'Feld','key'=>'label'],['label'=>'Bisher','key'=>'before'],['label'=>'Neu','key'=>'after']]" :items="collect($planChanges)->map(fn ($change, $key) => (object) ($change + ['id'=>$key]))" row-view="components.tables.rows.planning.plan-change-row" />
+                                            </div>
+                                        </details>
+                                    @elseif($selectedShift->published_revision)
+                                        <p class="rt-ops-panel__text">Keine Änderungen zum veröffentlichten Stand.</p>
+                                    @endif
                                 </x-operations.panel.group>
                             @endif
                         </x-operations.panel.tab>
@@ -488,12 +452,23 @@
                 </div>
             </div>
 
-            <x-operations.panel.footer x-show="!loading && !error">
-                @if($selectedShift && $nativeOperations)
-                    <x-slot:note><i class="far fa-code-branch" aria-hidden="true"></i>Revision {{ $selectedShift->revision }} · {{ $shiftPublished ? 'veröffentlicht' : ($selectedShift->published_revision ? 'veröffentlicht ist Revision '.$selectedShift->published_revision : 'noch nicht veröffentlicht') }}</x-slot:note>
-                @endif
+            {{-- Fuß nach dem gemeinsamen Gerüst: Verweise links, „Schließen“ und die Hauptaktion rechts. --}}
+            <x-operations.panel.footer x-show="!loading && !error" links-label="Verknüpfte Bereiche der Schicht">
+                <x-slot:links>
+                    @if($selectedShift && $shiftParentLinks)
+                        <x-ui.buttons.button-basic mode="link" size="sm" :href="\App\Support\Operations\OperationsPages::url('cases', ['view' => 'orders', 'section' => 'overview', 'order' => $selectedShift->order->id])" data-shift-parent-order-link><i class="far fa-briefcase" aria-hidden="true"></i>Auftrag öffnen</x-ui.buttons.button-basic>
+                        <x-ui.buttons.button-basic mode="link" size="sm" :href="\App\Support\Operations\OperationsPages::url('cases', ['view' => 'shifts', 'section' => 'plan', 'order' => $selectedShift->order->id])" data-shift-parent-shifts-link><i class="far fa-clock" aria-hidden="true"></i>Schichten dieser Leistung</x-ui.buttons.button-basic>
+                    @endif
+                </x-slot:links>
                 <kbd class="rt-ops-panel__kbd" title="Mit Esc schließen">Esc</kbd>
                 <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')">Schließen</x-ui.buttons.button-basic>
+                @if($selectedShift)
+                    <x-ui.buttons.button-basic type="button" mode="primary" wire:click="editShift({{ $selectedShift->id }})" wire:loading.attr="disabled" wire:target="editShift" data-shift-detail-edit>
+                        <i wire:loading.remove wire:target="editShift" class="far fa-pen" aria-hidden="true"></i>
+                        <i wire:loading wire:target="editShift" class="far fa-spinner-third fa-spin" aria-hidden="true"></i>
+                        Bearbeiten
+                    </x-ui.buttons.button-basic>
+                @endif
             </x-operations.panel.footer>
         </div>
 
@@ -588,7 +563,7 @@
                                 </div>
                             </div>
                         </x-operations.panel.group>
-                        <x-operations.panel.group>
+                        <x-operations.panel.group title="Notizen">
                             <x-ui.forms.label for="shift-notes" value="Interne Notizen" />
                             <x-ui.forms.textarea id="shift-notes" wire:model="notes" rows="4" class="mt-1" />
                             <p class="rt-ops-panel__help">Nur in der Disposition sichtbar.</p>
@@ -615,7 +590,7 @@
                             </div>
                             @error('timezone') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                         </x-operations.panel.group>
-                        <x-operations.panel.group>
+                        <x-operations.panel.group title="Ort">
                             <x-ui.forms.label for="shift-location" value="Einsatzort" />
                             <x-ui.forms.input id="shift-location" wire:model="locationName" class="mt-1" />
                             <p class="rt-ops-panel__help">Leer lassen, um den Einsatzort der Leistung zu übernehmen.</p>

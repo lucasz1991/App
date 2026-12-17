@@ -3,9 +3,13 @@
 namespace App\Livewire\Operations;
 
 use App\Livewire\Concerns\SyncsWorkspaceUrl;
+use App\Models\AvailabilityPeriod;
+use App\Models\EmployeeAvailability;
 use App\Models\Shift;
+use App\Models\ShiftOffer;
 use App\Models\ShiftTransferRequest;
 use App\Models\StaffingCase;
+use App\Models\WorkforcePool;
 use App\Support\Operations\OperationsAccess;
 use App\Support\Operations\OperationsNavigation;
 use App\Support\Operations\OperationsPages;
@@ -88,6 +92,27 @@ class PlanningPageWorkspace extends Component
         return array_filter([
             'cases' => isset($views['cases']) ? StaffingCase::whereIn('status', ['open', 'escalated'])->count() : 0,
             'transfers' => isset($views['transfers']) ? ShiftTransferRequest::where('status', 'pending')->count() : 0,
+        ]);
+    }
+
+    /**
+     * Anzahl je Unterbereich des Personalangebots für die Reiter in der Werkzeugzeile:
+     * aktive Pools, laufende Wünsche, offene Abgabefristen und offene Dienstangebote.
+     *
+     * @return array<string, int>
+     */
+    public function sectionCounts(): array
+    {
+        if ($this->page !== 'planning' || $this->view !== 'staff' || ! WorkforcePlanningSchema::ready()) {
+            return [];
+        }
+        $today = now(config('operations.display_timezone', 'Europe/Berlin'))->toDateString();
+
+        return array_filter([
+            'pools' => WorkforcePool::where('is_active', true)->count(),
+            'wishes' => EmployeeAvailability::where('until', '>=', $today)->count(),
+            'periods' => AvailabilityPeriod::where('due_at', '>', now()->utc())->count(),
+            'offers' => ShiftOffer::where('status', 'open')->where('expires_at', '>', now()->utc())->count(),
         ]);
     }
 

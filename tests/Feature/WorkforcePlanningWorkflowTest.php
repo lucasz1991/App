@@ -19,6 +19,8 @@ use App\Models\PersonnelTraining;
 use App\Models\PersonnelTrainingParticipant;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
+use App\Models\ShiftTransferRequest;
+use App\Models\StaffingCase;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WorkforcePool;
@@ -33,6 +35,7 @@ use App\Services\Operations\ShiftAssignmentService;
 use App\Services\Operations\ShiftSchedulingService;
 use App\Services\Operations\StaffEligibilityService;
 use App\Services\Operations\WorkforcePlanningService;
+use App\Support\Operations\DutyPeriodLabel;
 use App\Support\Operations\OperationsPages;
 use App\Support\Operations\WorkforcePlanningSchema;
 use Carbon\CarbonImmutable;
@@ -465,7 +468,7 @@ class WorkforcePlanningWorkflowTest extends TestCase
     public function test_livewire_uses_standard_lists_modals_numbers_dates_and_owns_personal_data(): void
     {
         $wish = app(WorkforcePlanningService::class)->saveWish(null, null, $this->wish(), $this->anna);
-        Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true])->assertSee('Freiwunsch')->call('edit', 'wish', $wish->id)->assertSeeHtml('data-rt-modal-shell')->call('setTab', 'transfers')->call('edit', 'transfer')->assertSee('Tauschdienst-Nr.');
+        Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true])->assertSee('Freiwunsch')->call('edit', 'wish', $wish->id)->assertSeeHtml('data-rt-modal-shell')->call('setTab', 'transfers')->call('edit', 'transfer')->assertSee('Tauschdienst (optional)')->assertDontSee('Tauschdienst-Nr.')->assertDontSee('Tauschdienst-Revision');
         Livewire::actingAs($this->ben)->test(WorkforcePlanning::class, ['personal' => true])->assertDontSee('Freiwunsch')->call('setTab', 'pools')->assertStatus(422);
         Livewire::actingAs($this->anna)->test(WorkforcePlanning::class)->assertForbidden();
         Livewire::actingAs($this->manager)->test(WorkforcePlanning::class)->call('setTab', 'pools')->call('edit', 'pool')->assertSee('Stammpool');
@@ -734,5 +737,246 @@ class WorkforcePlanningWorkflowTest extends TestCase
         $shift->forceFill(['revision' => 2])->save();
         $component->set('employeeId', $this->anna->id)->call('assignEmployee')->assertHasErrors('assignment');
         $this->assertSame(0, ShiftAssignment::count());
+    }
+
+    private function pendingTransfer(string $note = 'Arzttermin am Nachmittag'): ShiftTransferRequest
+    {
+        $source = $this->confirmed($this->shift(), $this->anna);
+        $service = app(WorkforcePlanningService::class);
+        $request = $service->requestTransfer($source->id, 1, $this->ben->id, null, null, $note, $this->anna);
+        $service->respondTransfer($request->id, 1, true, $this->ben);
+
+        return $request->fresh();
+    }
+
+    public function test_transfer_review_names_duty_people_note_and_existing_checks(): void
+    {
+        $request = $this->pendingTransfer();
+        $component = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers'])
+            ->call('edit', 'review-transfer', $request->id)
+            ->assertSet('formOpen', true)
+            ->assertSeeHtml('data-wfp-context="transfer"')
+            ->assertSee('Do, 13.05.2027 · 08:00–16:00')
+            ->assertSee('gibt ab')
+            ->assertSee('Arzttermin am Nachmittag')
+            ->assertSeeHtml('data-wfp-checks')
+            ->assertSee('Planstand unverändert')
+            ->assertSee('Freigeben')
+            ->assertSee('Ablehnen')
+            ->assertDontSee('Entscheidung speichern')
+            ->assertDontSeeHtml('wire:model="form.approve"');
+        $review = $component->viewData('transferReview');
+        $this->assertFalse($review['swap']);
+        $this->assertSame('Dienst 2027-05-13', $review['duties'][0]['title']);
+        $this->assertSame('Anna', $review['duties'][0]['from']->name);
+        $this->assertSame('Ben', $review['duties'][0]['to']->name);
+        $this->assertFalse($review['ownRequest']);
+        $labels = collect($review['checks'])->flatMap(fn ($group) => collect($group['items'])->pluck('label'))->all();
+        $this->assertSame(['Planstand unverändert', 'Nachweise in Ordnung', 'Ruhezeit eingehalten', 'Keine Abwesenheit'], $labels);
+
+        // Die Hinweise zeigen das Ergebnis der vorhandenen Eignungsprüfung, hier eine neue Abwesenheit.
+        AbsenceRequest::create(['user_id' => $this->ben->id, 'kind' => 'sick', 'status' => 'reported', 'timezone' => 'Europe/Berlin', 'starts_at' => '2027-05-13T00:00', 'ends_at' => '2027-05-14T00:00']);
+        $checks = app(WorkforcePlanningService::class)->transferReviewChecks($request, $this->manager);
+        $this->assertContains(['tone' => 'warn', 'label' => 'Eine genehmigte Abwesenheit überschneidet sich mit der Schicht.'], $checks[0]['items']);
+        $this->assertSame('pending', $request->fresh()->status);
+    }
+
+    public function test_transfer_review_swap_lists_both_duties_and_both_takers(): void
+    {
+        $first = $this->confirmed($this->shift(), $this->anna);
+        $second = $this->confirmed($this->shift('2027-05-14'), $this->ben);
+        $service = app(WorkforcePlanningService::class);
+        $request = $service->requestTransfer($first->id, 1, $this->ben->id, $second->id, 1, '', $this->anna);
+        $service->respondTransfer($request->id, 1, true, $this->ben);
+        $review = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers'])
+            ->call('edit', 'review-transfer', $request->id)->assertSee('Ohne Notiz zum Antrag.')->viewData('transferReview');
+        $this->assertTrue($review['swap']);
+        $this->assertSame(['Dienst 2027-05-13', 'Dienst 2027-05-14'], array_column($review['duties'], 'title'));
+        $this->assertSame(['Ben', 'Anna'], array_map(fn ($duty) => $duty['to']->name, $review['duties']));
+        $this->assertSame(['Ben', 'Anna'], array_column($review['checks'], 'person'));
+    }
+
+    public function test_rejecting_a_transfer_requires_a_reason_and_approving_does_not(): void
+    {
+        $request = $this->pendingTransfer();
+        $component = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers'])->call('edit', 'review-transfer', $request->id);
+        $component->call('decideTransfer', false)->assertHasErrors(['form.note'])->assertSet('formOpen', true)->assertSee('Ablehnen geht nur mit Begründung.');
+        $component->set('form.note', '    ')->call('decideTransfer', false)->assertHasErrors(['form.note']);
+        $component->set('form.note', 'nein')->call('decideTransfer', false)->assertHasErrors(['form.note']);
+        $this->assertSame('pending', $request->fresh()->status);
+        // Das Formular selbst entscheidet nichts mehr; ein Wert „approve“ aus dem Browser bleibt wirkungslos.
+        $component->set('form.approve', true)->set('form.note', '')->call('save')->assertSet('formOpen', true);
+        $this->assertSame('pending', $request->fresh()->status);
+
+        $component->call('decideTransfer', true)->assertHasNoErrors()->assertSet('formOpen', false);
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertSame('requested', ShiftAssignment::where('user_id', $this->ben->id)->first()->status->value);
+    }
+
+    public function test_rejecting_a_transfer_with_reason_stores_the_reason(): void
+    {
+        $request = $this->pendingTransfer();
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers'])->call('edit', 'review-transfer', $request->id)
+            ->set('form.note', 'Besetzung an dem Tag zu knapp')->call('decideTransfer', false)->assertHasNoErrors()->assertSet('formOpen', false);
+        $this->assertSame('rejected', $request->fresh()->status);
+        $this->assertSame('Besetzung an dem Tag zu knapp', $request->fresh()->review_note);
+        $this->assertSame('confirmed', ShiftAssignment::where('user_id', $this->anna->id)->first()->status->value);
+        // Eine entschiedene Anfrage öffnet keinen Prüfdialog mehr, und Mitarbeitende dürfen nie entscheiden.
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers'])->call('edit', 'review-transfer', $request->id)->assertHasErrors(['workflow'])->assertSet('formOpen', false);
+        Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true, 'tab' => 'transfers'])->call('decideTransfer', true)->assertForbidden();
+    }
+
+    public function test_direct_link_opens_the_transfer_review_with_the_same_guards(): void
+    {
+        $request = $this->pendingTransfer();
+        $context = ['record_type' => 'shift-transfer', 'record' => (string) $request->id];
+        parse_str((string) parse_url(OperationsPages::url('duty', ['view' => 'transfers'] + $context), PHP_URL_QUERY), $query);
+        $this->assertSame('shift-transfer', $query['record_type']);
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers', 'embedded' => true, 'context' => $context])
+            ->assertSet('formOpen', true)->assertSet('modal', 'review-transfer')->assertSet('recordId', $request->id)->assertSet('revision', 2)
+            ->assertSeeHtml('data-wfp-context="transfer"')->assertSee('Freigeben');
+        // Unbekannte Kennung: nur die Liste, kein Fehler.
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers', 'embedded' => true, 'context' => ['record' => 987654] + $context])
+            ->assertOk()->assertSet('formOpen', false)->assertSet('recordId', null);
+        // Falscher Bereich und Mitarbeitende ohne Dispositionsrecht.
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'cases', 'context' => $context])->assertNotFound();
+        Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true, 'tab' => 'transfers', 'context' => $context])->assertForbidden();
+        // Veralteter Stand aus dem Verweis.
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers', 'context' => $context + ['revision' => 1]])->assertStatus(409);
+        // Bereits entschieden: der Verweis zeigt still nur die Liste.
+        app(WorkforcePlanningService::class)->reviewTransfer($request->id, 2, false, 'Nicht möglich', $this->manager);
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'transfers', 'embedded' => true, 'context' => $context])->assertOk()->assertSet('formOpen', false);
+    }
+
+    public function test_case_form_picks_the_affected_assignment_from_the_chosen_duty(): void
+    {
+        $first = $this->confirmed($this->shift(), $this->anna);
+        $other = $this->confirmed($this->shift('2027-05-14'), $this->ben);
+        $component = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'cases'])->call('edit', 'case')
+            ->assertSee('Betroffene Zuweisung')->assertDontSee('Zuweisungs-Nr.')
+            ->assertSet('form.timezone', 'Europe/Berlin')->assertSeeHtml('data-wfp-more')
+            ->set('form.shift_id', $first->shift_id);
+        $options = $component->viewData('caseAssignments');
+        $this->assertSame([$first->id], array_column($options, 'id'));
+        $this->assertSame('Anna · Dienst 2027-05-13 · Do, 13.05.2027 · 08:00–16:00', $options[0]['label']);
+
+        // Eine Zuweisung aus einem anderen Dienst steht nicht zur Wahl und wird abgewiesen.
+        $component->set('form.note', 'Anna fällt aus')->set('form.shift_assignment_id', $other->id)->call('save')->assertHasErrors(['form.shift_assignment_id'])->assertSet('formOpen', true);
+        $this->assertSame(0, StaffingCase::count());
+        // Ein Wechsel des Dienstes verwirft die bisherige Auswahl.
+        $component->set('form.shift_assignment_id', $first->id)->set('form.shift_id', $other->shift_id)->assertSet('form.shift_assignment_id', '')->set('form.shift_id', $first->shift_id);
+        // Die eingeklappte Zeitzone ist vorbelegt; geleert wird sie weiterhin abgewiesen.
+        $component->set('form.shift_assignment_id', $first->id)->set('form.timezone', '')->call('save')->assertHasErrors(['form.timezone']);
+        $this->assertSame(0, StaffingCase::count());
+        $component->set('form.timezone', 'Europe/Berlin')->call('save')->assertHasNoErrors()->assertSet('formOpen', false);
+        $case = StaffingCase::firstOrFail();
+        $this->assertSame($first->id, $case->shift_assignment_id);
+
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'cases'])->call('edit', 'case', $case->id)
+            ->assertSeeHtml('data-wfp-context="case"')->assertSee('Do, 13.05.2027 · 08:00–16:00')->assertSee('Anna fällt aus')
+            ->set('form.note', 'kurz')->call('save')->assertHasErrors(['form.note']);
+    }
+
+    public function test_swap_duty_is_chosen_from_a_list_and_its_revision_is_kept_by_the_server(): void
+    {
+        $carl = User::factory()->create(['name' => 'Carl', 'role' => 'staff', 'status' => true]);
+        $first = $this->confirmed($this->shift(), $this->anna);
+        $second = $this->confirmed($this->shift('2027-05-14'), $this->ben);
+        $foreign = $this->confirmed($this->shift('2027-05-15'), $carl);
+        $component = Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true, 'tab' => 'transfers'])->call('edit', 'transfer')
+            ->assertDontSeeHtml('form.target_revision')
+            ->set('form.source_id', $first->id)->set('form.target_user_id', $this->ben->id);
+        $options = $component->viewData('swapOptions');
+        $this->assertSame([$second->id], array_column($options, 'id'));
+        $this->assertSame('Ben · Dienst 2027-05-14 · Fr, 14.05.2027 · 08:00–16:00', $options[0]['label']);
+
+        // Ein Dienst einer dritten Person gehört nicht zur Auswahl.
+        $component->set('form.target_id', $foreign->id)->assertHasErrors(['form.target_id'])->assertSet('form.target_id', '')->assertSet('swapPlanRevision', null);
+        $component->set('form.target_id', $second->id)->assertSet('swapAssignmentId', $second->id)->assertSet('swapPlanRevision', 1);
+        // Ändert sich der Plan nach dem Auswählen, scheitert das Absenden (optimistische Sperre).
+        $second->shift->forceFill(['revision' => 2])->save();
+        $component->call('save')->assertHasErrors(['form.target_id']);
+        $this->assertSame(0, ShiftTransferRequest::count());
+        $second->shift->forceFill(['revision' => 1])->save();
+        $component->set('form.target_id', $second->id)->set('form.note', 'Tausch gewünscht')->call('save')->assertHasNoErrors()->assertSet('formOpen', false);
+        $request = ShiftTransferRequest::firstOrFail();
+        $this->assertSame([$first->id, $second->id, 1, 1], [$request->source_assignment_id, $request->target_assignment_id, $request->source_plan_revision, $request->target_plan_revision]);
+    }
+
+    public function test_transfer_form_needs_duty_and_person_and_cannot_take_a_revision_from_the_browser(): void
+    {
+        $first = $this->confirmed($this->shift(), $this->anna);
+        $second = $this->confirmed($this->shift('2027-05-14'), $this->ben);
+        $component = Livewire::actingAs($this->anna)->test(WorkforcePlanning::class, ['personal' => true, 'tab' => 'transfers'])->call('edit', 'transfer');
+        $component->call('save')->assertHasErrors(['form.source_id', 'form.target_user_id']);
+        // Ein als Ganzes ersetztes Formular bringt keinen gültigen Planstand mit.
+        $component->set('form.source_id', $first->id)->set('form.target_user_id', $this->ben->id)
+            ->set('form', ['source_id' => $first->id, 'target_user_id' => $this->ben->id, 'target_id' => $second->id, 'target_revision' => 1, 'note' => ''])
+            ->call('save')->assertStatus(422);
+        $this->assertSame(0, ShiftTransferRequest::count());
+    }
+
+    public function test_pool_dialog_offers_search_and_count_and_keeps_the_selection(): void
+    {
+        $pool = app(WorkforcePlanningService::class)->savePool(null, null, ['name' => 'Nord', 'kind' => 'regular', 'is_active' => true, 'user_ids' => [$this->anna->id]], $this->manager);
+        Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'pools'])->call('edit', 'pool', $pool->id)
+            ->assertSeeHtml('data-wfp-picker-search')->assertSeeHtml('type="search"')->assertSee('ausgewählt')->assertSee('Nur ausgewählte')
+            ->assertSet('form.user_ids', [$this->anna->id])
+            ->set('form.user_ids', [(string) $this->anna->id, (string) $this->ben->id])->call('save')->assertHasNoErrors();
+        $this->assertEqualsCanonicalizing([$this->anna->id, $this->ben->id], $pool->users()->pluck('users.id')->all());
+    }
+
+    public function test_offer_and_period_dialogs_render_sections_and_report_errors_at_the_field(): void
+    {
+        $shift = $this->shift();
+        app(PlanPublicationService::class)->publish($shift, $shift->revision, $this->manager);
+        $offer = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'offers'])->call('edit', 'offer')
+            ->assertSee('Dienst und Frist')->assertSeeHtml('data-wfp-more')->assertSet('form.timezone', 'Europe/Berlin')
+            ->call('save')->assertHasErrors(['form.shift_id'])
+            ->set('form.shift_id', $shift->id)->assertSet('planRevision', 1)->assertSee('Geeignete Mitarbeitende')
+            ->call('save')->assertHasErrors(['form.user_ids']);
+        $offer->set('form.user_ids', [$this->anna->id])->set('form.expires_at', '2027-05-12T20:00')->call('save')->assertHasNoErrors()->assertSet('formOpen', false);
+        $this->assertSame(1, \App\Models\ShiftOffer::count());
+
+        $period = Livewire::actingAs($this->manager)->test(WorkforcePlanning::class, ['tab' => 'periods'])->call('edit', 'period')
+            ->assertSee('Wunschzeitraum')->assertSeeHtml('data-wfp-more="closed"')
+            ->set('form.name', 'Juni')->set('form.timezone', 'Nirgendwo')->call('save')->assertHasErrors(['form.timezone'])
+            ->assertSeeHtml('data-wfp-more="open"');
+        $period->set('form.timezone', 'Europe/Berlin')->call('save')->assertHasNoErrors();
+        $this->assertSame(1, \App\Models\AvailabilityPeriod::count());
+    }
+
+    public function test_period_labels_show_whole_days_as_dates(): void
+    {
+        $zone = 'Europe/Berlin';
+        $day = DutyPeriodLabel::make(CarbonImmutable::parse('2027-05-13 00:00', $zone), CarbonImmutable::parse('2027-05-14 00:00', $zone), $zone);
+        $days = DutyPeriodLabel::make(CarbonImmutable::parse('2027-05-13 00:00', $zone)->utc(), CarbonImmutable::parse('2027-05-15 23:59', $zone)->utc(), $zone);
+        $this->assertSame('Do, 13.05.2027 · ganztägig', $day);
+        $this->assertSame('Do, 13.05.2027 – Sa, 15.05.2027 · ganztägig', $days);
+        $this->assertStringNotContainsString('00:00', $day.$days);
+        $this->assertSame('Do, 13.05.2027 · 08:00–16:00', DutyPeriodLabel::make(CarbonImmutable::parse('2027-05-13 08:00', $zone), CarbonImmutable::parse('2027-05-13 16:00', $zone), $zone));
+        $this->assertSame('Do, 13.05.2027 22:00 – Fr, 14.05.2027 06:00', DutyPeriodLabel::make(CarbonImmutable::parse('2027-05-13 22:00', $zone), CarbonImmutable::parse('2027-05-14 06:00', $zone), $zone));
+    }
+
+    public function test_every_form_variant_keeps_time_zone_folded_and_footer_actions_together(): void
+    {
+        $partials = resource_path('views/livewire/operations/partials/workforce-planning');
+        foreach (['form-period', 'form-offer', 'form-case-new', 'form-case-edit'] as $partial) {
+            $source = file_get_contents($partials.'/'.$partial.'.blade.php');
+            $this->assertStringContainsString("partials.workforce-planning.more'", $source, $partial);
+            $this->assertStringNotContainsString('form.timezone', $source, $partial);
+        }
+        foreach (glob($partials.'/*.blade.php') as $file) {
+            $source = file_get_contents($file);
+            $this->assertDoesNotMatchRegularExpression('/-Nr\.|-Revision|target_revision|type="number"/', $source, basename($file));
+            if (str_contains($source, 'form.timezone')) {
+                $this->assertStringContainsString('<details', $source, basename($file));
+            }
+        }
+        $view = file_get_contents(resource_path('views/livewire/operations/workforce-planning.blade.php'));
+        $this->assertStringContainsString('rt-wfp-actions', $view);
+        $this->assertStringNotContainsString('form.approve', $view);
+        $this->assertSame(2, substr_count($view, 'mode="primary"'));
+        $this->assertLessThan(strpos($view, 'decideTransfer(true)'), strpos($view, 'decideTransfer(false)'), 'Hauptaktion „Freigeben“ steht ganz rechts.');
     }
 }

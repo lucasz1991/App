@@ -21,18 +21,24 @@
     </x-ui.page>
     @if($formOpen && $canRecord && $ready)
     <x-operations.modal wire:model="formOpen" title="Kontakt protokollieren" max-width="2xl">
+            {{-- Formularaufbau der Disposition (Phase 6): Zeitzone unter „Weitere Angaben“, Fuß mit „Abbrechen“ und „Speichern“. --}}
             <form wire:submit="save" id="customer-communication-form" class="ops-form">
                 <x-operations.field label="Kanal" model="form.channel" type="select" required>@foreach(\App\Models\CustomerInteraction::CHANNELS as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-operations.field>
                 <x-operations.field label="Richtung" model="form.direction" type="select" required>@foreach(\App\Models\CustomerInteraction::DIRECTIONS as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</x-operations.field>
                 <x-operations.field label="Zeitpunkt" model="form.occurred_at" type="datetime-local" required />
-                <x-operations.field label="Zeitzone" model="form.timezone" required maxlength="64" />
                 @if($canLinkContacts)<x-operations.field label="Ansprechpartner" model="form.contact_id" type="select"><option value="">Ohne Zuordnung</option>@foreach($contacts as $contact)<option value="{{ $contact->id }}">{{ $contact->name }}</option>@endforeach</x-operations.field>@endif
                 @if($canLinkOrders)<x-operations.field label="Auftrag" model="form.order_id" type="select"><option value="">Ohne Zuordnung</option>@foreach($orders as $order)<option value="{{ $order->id }}">{{ $order->order_number }} · {{ $order->title }}</option>@endforeach</x-operations.field>@endif
                 @if($canLinkInquiries)<x-operations.field label="Anfrage" model="form.inquiry_id" type="select"><option value="">Ohne Zuordnung</option>@foreach($inquiries as $inquiry)<option value="{{ $inquiry->id }}">{{ $inquiry->number }} · {{ $inquiry->title }}</option>@endforeach</x-operations.field>@endif
                 <x-operations.field label="Betreff" model="form.subject" :wide="true" required maxlength="180" />
                 <x-operations.field label="Gesprächsnotiz / Inhalt" model="form.body" type="textarea" :wide="true" required maxlength="5000" rows="5" />
+                <details class="rt-fenster-more ops-full" @if($errors->has('form.timezone')) open @endif>
+                    <summary>Weitere Angaben <span>· {{ $form['timezone'] ?? '' }}</span></summary>
+                    <div class="rt-fenster-more__grid">
+                        <x-operations.field label="Zeitzone" model="form.timezone" required maxlength="64" />
+                    </div>
+                </details>
             </form>
-        <x-slot name="footer"><x-ui.buttons.button-basic type="button" wire:click="close">Abbrechen</x-ui.buttons.button-basic><x-ui.buttons.button-basic type="submit" form="customer-communication-form" mode="primary" wire:loading.attr="disabled" wire:target="save">Protokollieren</x-ui.buttons.button-basic></x-slot>
+        <x-slot name="footer"><x-ui.buttons.button-basic type="button" wire:click="close">Abbrechen</x-ui.buttons.button-basic><x-ui.buttons.button-basic type="submit" form="customer-communication-form" mode="primary" wire:loading.attr="disabled" wire:target="save">Speichern</x-ui.buttons.button-basic></x-slot>
     </x-operations.modal>
     @endif
     @if($detailOpen && $selected)

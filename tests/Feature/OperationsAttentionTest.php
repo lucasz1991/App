@@ -95,9 +95,17 @@ class OperationsAttentionTest extends TestCase
         $missing = $this->assignment('2027-05-12T08:00', '2027-05-12T15:00');
         $this->assignment('2027-05-12T12:00', '2027-05-12T18:00');
         $board = Livewire::actingAs($this->manager)->test(AttentionCenter::class, ['mode' => 'monitor'])
-            ->assertSee('Alle Dienste (2)')->assertSee('Überfällige Meldungen (1)')
-            ->call('setDutyFilter', 'overdue')->assertSee('Startmeldung fehlt')->assertDontSee('Geplant')
-            ->assertSee('Prüffall anlegen');
+            // Filter-Marken mit Anzahl und Kennzahlen; jede Zeile trägt ihre Restzeit.
+            ->assertSeeHtml('aria-label="Alle: 2"')->assertSeeHtml('aria-label="Handlungsbedarf: 1"')
+            ->assertSeeHtml('aria-label="Startmeldung fehlt: 1"')->assertSeeHtml('aria-label="Geplant heute: 1 – Dienste, die noch beginnen"')
+            ->assertSee('seit 2:00 Std')->assertSee('beginnt in 2:00 Std')
+            ->call('setDutyFilter', 'overdue')->assertSet('dutyFilter', 'overdue')->assertSee('Startmeldung fehlt')->assertDontSee('beginnt in')
+            ->assertSee('Prüffall anlegen')
+            // Ein zweiter Klick auf dieselbe Marke zeigt wieder alle Dienste; Kennzahlen filtern nach einem Stand.
+            ->call('setDutyFilter', 'overdue')->assertSet('dutyFilter', 'all')->assertSee('beginnt in')
+            ->call('setDutyFilter', 'planned')->assertSee('beginnt in')->assertDontSeeHtml('data-duty-alert')
+            ->call('setDutyFilter', 'unbekannt')->assertStatus(422);
+        $board = Livewire::actingAs($this->manager)->test(AttentionCenter::class, ['mode' => 'monitor'])->call('setDutyFilter', 'overdue');
         $this->assertSame(0, StaffingCase::count());
         $board->call('escalate', $missing->id, 1)->assertSee('angelegt.')->assertSee('öffnen')->assertDontSee('Prüffall anlegen')
             ->call('escalate', $missing->id, 1)->assertSee('besteht bereits.');
@@ -283,6 +291,50 @@ class OperationsAttentionTest extends TestCase
         }
         // Der Status steht als Marke in der Fälligkeitsspalte, nicht als grauer Text.
         Livewire::actingAs($this->manager)->test(AttentionCenter::class)->assertSee('Urlaub')->assertSee('Bremsprobenberechtigung')->assertSeeHtml('data-state="pending"');
+    }
+
+    public function test_work_list_decides_simple_approvals_in_the_side_panel_without_leaving_the_list(): void
+    {
+        // Die Zeitzone steht zuerst, damit Beginn und Ende als Ortszeit gelesen werden (wie bei echten Anträgen).
+        $first = \App\Models\AbsenceRequest::create(['timezone' => 'Europe/Berlin', 'user_id' => $this->employee->id, 'kind' => 'vacation', 'status' => 'pending', 'starts_at' => '2027-06-01T00:00', 'ends_at' => '2027-06-05T00:00', 'note' => 'Familienfeier']);
+        $second = \App\Models\AbsenceRequest::create(['timezone' => 'Europe/Berlin', 'user_id' => $this->other->id, 'kind' => 'unavailable', 'status' => 'pending', 'starts_at' => '2027-06-08T00:00', 'ends_at' => '2027-06-09T00:00']);
+        $type = \App\Models\QualificationType::create(['name' => 'Bremsprobenberechtigung', 'is_active' => true]);
+        $proof = \App\Models\EmployeeQualification::create(['user_id' => $this->employee->id, 'qualification_type_id' => $type->id, 'valid_from' => '2027-01-01', 'valid_until' => '2028-01-01', 'status' => 'pending']);
+
+        // „Entscheiden“ öffnet das Seitenpanel: kein Seitenwechsel, Kontext statt Nummern, ganztägig als Datum.
+        $list = Livewire::actingAs($this->manager)->test(AttentionCenter::class)->call('setInboxFilter', 'approvals')
+            ->call('openItem', 'absence-'.$first->id)->assertNoRedirect()->assertSet('decisionOpen', true)
+            ->assertSeeHtml('data-attention-decision-panel')->assertSee('Familienfeier')->assertSee('01.06.2027 – 04.06.2027 · 4 Tage')
+            ->assertDontSee('00:00 – 00:00')->assertSee('Freigeben')->assertSee('Ablehnen');
+
+        // Ablehnen ohne Begründung ist nicht möglich; der Antrag bleibt offen.
+        $list->call('decide', false)->assertHasErrors('decisionNote')->assertSet('decisionOpen', true);
+        $this->assertSame('pending', $first->fresh()->status);
+
+        // Freigeben: Liste bleibt, Filter bleibt, der nächste Eintrag rückt nach.
+        $list->call('decide', true)->assertHasNoErrors()->assertNoRedirect()->assertSet('inboxFilter', 'approvals')
+            ->assertSet('decisionOpen', true)->assertSet('decisionId', 'absence-'.$second->id)->assertSee('Urlaub freigegeben');
+        $this->assertSame('approved', $first->fresh()->status);
+        $this->assertSame($this->manager->id, $first->fresh()->reviewed_by);
+
+        // Ablehnen mit Begründung; danach ist nichts mehr zu entscheiden und das Fenster schließt.
+        $list->set('decisionNote', 'Besetzung nicht gesichert')->call('decide', false)->assertHasNoErrors()->assertSet('decisionOpen', false);
+        $this->assertSame('rejected', $second->fresh()->status);
+        $this->assertSame('Besetzung nicht gesichert', $second->fresh()->review_note);
+
+        // Umfangreiche Vorgänge behalten den Sprung ins Modul.
+        Livewire::actingAs($this->manager)->test(AttentionCenter::class)->call('openItem', 'qualification-'.$proof->id)->assertRedirect()->assertSet('decisionOpen', false);
+
+        // Ein inzwischen bearbeiteter Eintrag wird nicht doppelt entschieden.
+        $third = \App\Models\AbsenceRequest::create(['timezone' => 'Europe/Berlin', 'user_id' => $this->employee->id, 'kind' => 'other', 'status' => 'pending', 'starts_at' => '2027-07-01T08:00', 'ends_at' => '2027-07-01T12:00']);
+        $stale = Livewire::actingAs($this->manager)->test(AttentionCenter::class)->call('openItem', 'absence-'.$third->id)->assertSee('01.07.2027 08:00 – 12:00');
+        $third->forceFill(['revision' => 2])->save();
+        $stale->call('decide', true)->assertHasErrors('decision');
+        $this->assertSame('pending', $third->fresh()->status);
+
+        // Die eigene Arbeitsliste der Mitarbeitenden entscheidet nichts; fremde Kennungen gibt es dort nicht.
+        Livewire::actingAs($this->employee)->test(AttentionCenter::class, ['personal' => true])->call('decide', true)->assertStatus(422);
+        Livewire::actingAs($this->manager)->test(AttentionCenter::class)->call('openItem', 'absence-999999')->assertStatus(404);
     }
 
     public function test_duty_board_refreshes_itself_and_shows_when_it_was_last_loaded(): void

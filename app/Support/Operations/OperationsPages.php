@@ -23,11 +23,13 @@ final class OperationsPages
      */
     public static function definitions(): array
     {
-        $disposition = ['header' => 'compact', 'back' => false, 'class' => 'rt-disposition-page'];
+        // Ein Kopfmuster fuer alle vier Bereiche der Disposition: Titel und beschriftete
+        // Reiter in der Kopfleiste, darunter genau eine Werkzeugzeile (kompakter Seitenkopf).
+        $disposition = ['header' => 'compact', 'back' => false, 'topbar_title' => true, 'class' => 'rt-disposition-page'];
         $personnel = ['host' => 'personal', 'class' => 'rt-personnel-page'];
 
         return [
-            'attention' => ['title' => 'Arbeitsliste', 'icon' => 'inbox', 'segment' => 'Disposition', 'host' => 'attention', 'assist' => true],
+            'attention' => ['title' => 'Arbeitsliste', 'icon' => 'inbox', 'segment' => 'Disposition', 'host' => 'attention', 'assist' => true] + $disposition,
             'cases' => ['title' => 'Vorgänge & Aufträge', 'icon' => 'clipboard', 'segment' => 'Disposition', 'host' => 'cases', 'assist' => true] + $disposition,
             'shifts' => ['title' => 'Schichtplanung', 'icon' => 'calendar', 'segment' => 'Disposition', 'group' => 'Planung', 'host' => 'planning'] + $disposition,
             'planning' => ['title' => 'Ressourcen & Kapazität', 'icon' => 'layers', 'segment' => 'Disposition', 'host' => 'planning', 'assist' => true] + $disposition,

@@ -1,68 +1,42 @@
-<section class="ops-stack min-w-0" data-planning-workspace="{{ $page }}">
+{{-- Die Zähler an den Reitern der Leitstelle laufen im selben Takt mit wie der Dienststand darunter. --}}
+<section class="ops-stack min-w-0" data-planning-workspace="{{ $page }}" data-planning-view="{{ $view }}" @if(!$embedded && $page === 'duty') wire:poll.visible.30s @endif>
     @php
         $icons = ['overview'=>'fa-compass','plan'=>'fa-clock','calendar'=>'fa-calendar','capacity'=>'fa-chart-bar','staff'=>'fa-users','tools'=>'fa-layer-group','logistics'=>'fa-route','board'=>'fa-tachometer-alt','cases'=>'fa-exclamation-triangle','transfers'=>'fa-exchange-alt'];
         $availableViews = $this->views();
         $compactLabels = ['overview'=>'Übersicht', 'capacity'=>'Kapazität', 'staff'=>'Personal', 'tools'=>'Werkzeuge', 'logistics'=>'Reisen'];
         // Zähler an den Reitern der Leitstelle: offene Störungen und Übernahmen, die auf Freigabe warten.
         $viewCounts = $this->viewCounts();
-        $options = collect($availableViews)->map(fn($label,$key)=>['value'=>$key,'label'=>$label,'icon'=>$icons[$key], 'compactLabel'=>$page === 'planning' ? ($compactLabels[$key] ?? null) : null, 'count'=>$viewCounts[$key] ?? null, 'countLabel'=>'offen'])->values()->all();
+        $options = collect($availableViews)->map(fn($label,$key)=>['value'=>$key,'label'=>$label,'icon'=>$icons[$key], 'compactLabel'=>$page === 'planning' ? ($compactLabels[$key] ?? null) : ($key === 'transfers' ? 'Übernahmen' : null), 'count'=>$viewCounts[$key] ?? null, 'countLabel'=>'offen'])->values()->all();
+        $sections = $this->sections();
+        $sectionIcons = ['pools'=>'fa-users','wishes'=>'fa-star','periods'=>'fa-calendar-alt','offers'=>'fa-hand-holding','travel'=>'fa-route','partners'=>'fa-handshake'];
+        $sectionCounts = $this->sectionCounts();
     @endphp
+    {{-- Ein Kopfmuster für Ressourcen und Leitstelle: beschriftete Reiter in der Kopfleiste, am Telefon als untere Navigation mit Chat. --}}
     @if(!$embedded && $page === 'planning')
-        <x-ui.navigation.area-menu id="resources-workspace-view" teleport="[data-area-menu-host]" label="Ressourcen & Kapazität" :options="$options" :value="$view" action="selectView" />
+        <x-ui.navigation.area-menu id="resources-workspace-view" teleport="[data-area-menu-host]" class="rt-area-menu--labelled" label="Ressourcen & Kapazität" :options="$options" :value="$view" action="selectView" />
+    @elseif(!$embedded && $page === 'duty')
+        <x-ui.navigation.area-menu id="duty-workspace-view" teleport="[data-area-menu-host]" class="rt-area-menu--labelled rt-area-menu--few" label="Leitstelle" :options="$options" :value="$view" action="selectView" />
     @endif
-    @if(!$embedded && ($page !== 'shifts' || $view !== 'plan') && ($page !== 'planning' || count($this->sections()) > 1))<header class="ops-toolbar" @if($page === 'duty') wire:poll.visible.30s @endif>
-        @if($page !== 'planning')
-            <x-ui.buttons.multi-toggle :options="$options" :value="$view" action="selectView" label="Ansicht wählen" />
-        @endif
-        @if(count($this->sections()) > 1)
-            <x-ui.forms.select aria-label="Bereich wählen" change="$wire.selectSection($event.target.value)">
-                @foreach($this->sections() as $key=>$label)<option value="{{ $key }}" @selected($key === $section)>{{ $label }}</option>@endforeach
-            </x-ui.forms.select>
-        @endif
-    </header>@endif
-    @if($page === 'planning' && $view === 'overview')
-        <x-ui.surface.card variant="ops" class="ops-stack" aria-labelledby="planning-demand-heading">
-            <div>
-                <p class="ops-kicker">Vom Auftrag zum Dienst</p>
-                <h2 id="planning-demand-heading">Bedarf im Auftrag planen</h2>
-                @if(\App\Support\Operations\PlanningSchema::ready())
-                    <p class="ops-muted mt-2">Auftrag auswählen und dort „Bedarf &amp; Planung“ öffnen. Hier werden Personalbedarf, Tätigkeiten und Zeiträume des Auftrags geplant.</p>
+    {{-- Unterbereiche einer Ansicht (Personalangebot, Planungswerkzeuge, Reisen) stehen in der einen Werkzeugzeile des Seitenkopfs.
+         Bis fünf Bereiche als beschriftete Reiter mit Anzahl, darüber als Auswahl. Die Leitstelle hat keine zweite Ebene:
+         „Toleranzen“ öffnet der Dienststand über einen Knopf. --}}
+    @if(!$embedded && $page === 'planning' && count($sections) > 1)
+        <x-ui.page-header-actions target="search" wire:key="planning-sections-{{ $view }}">
+            <div class="rt-ops-toolrow__sections" data-planning-sections>
+                @if(count($sections) <= 5)
+                    <x-ui.buttons.multi-toggle class="rt-ops-section-tabs" :id="'planning-sections-'.$view" label="Bereich wählen" :show-labels="true" :value="$section" action="selectSection"
+                        :options="collect($sections)->map(fn ($label, $key) => ['value' => $key, 'label' => $label, 'icon' => $sectionIcons[$key] ?? 'fa-circle', 'count' => $sectionCounts[$key] ?? null, 'countLabel' => 'offen'])->values()->all()" />
                 @else
-                    <p class="ops-muted mt-2">Aufträge und Schichten sind erreichbar. Die Erweiterung für auftragsbezogene Bedarfe ist noch nicht eingerichtet.</p>
+                    <x-ui.forms.select aria-label="Bereich wählen" change="$wire.selectSection($event.target.value)">
+                        @foreach($sections as $key=>$label)<option value="{{ $key }}" @selected($key === $section)>{{ $label }}</option>@endforeach
+                    </x-ui.forms.select>
                 @endif
             </div>
-            <div class="ops-actions">
-                <x-ui.buttons.button-basic mode="primary" :href="\App\Support\Operations\OperationsPages::url('cases', ['view' => 'orders'] + array_intersect_key($context, array_flip(['customer'])))">
-                    <i class="far fa-briefcase" aria-hidden="true"></i>Aufträge öffnen
-                </x-ui.buttons.button-basic>
-                <x-ui.buttons.button-basic :href="\App\Support\Operations\OperationsPages::url('shifts', ['view' => 'plan'])">
-                    <i class="far fa-clock" aria-hidden="true"></i>Schichtplan
-                </x-ui.buttons.button-basic>
-                <x-ui.buttons.button-basic :href="\App\Support\Operations\OperationsPages::url('shifts', ['view' => 'calendar'])">
-                    <i class="far fa-calendar-alt" aria-hidden="true"></i>Kalender
-                </x-ui.buttons.button-basic>
-            </div>
-        </x-ui.surface.card>
-        <x-ui.surface.card variant="ops" class="ops-stack" aria-labelledby="planning-extensions-heading">
-            <div>
-                <h2 id="planning-extensions-heading">Erweiterte Planung</h2>
-                <p class="ops-muted mt-2">Verfügbare Werkzeuge öffnen Sie direkt. Noch nicht eingerichtete Erweiterungen verändern keine bestehenden Aufträge oder Schichten.</p>
-            </div>
-            <dl>
-                @foreach(['capacity' => 'Bedarf & Kapazität', 'staff' => 'Personalangebot', 'tools' => 'Planungswerkzeuge', 'logistics' => 'Reisen & Partner'] as $key => $label)
-                    <div class="ops-row flex flex-wrap items-center justify-between gap-3" wire:key="planning-extension-{{ $key }}">
-                        <dt class="font-medium">{{ $label }}</dt>
-                        <dd>
-                            @if(isset($availableViews[$key]))
-                                <x-ui.buttons.button-basic type="button" size="sm" wire:click="selectView('{{ $key }}')" aria-label="{{ $label }} öffnen">Öffnen<i class="far fa-arrow-right" aria-hidden="true"></i></x-ui.buttons.button-basic>
-                            @else
-                                <span class="ops-muted">Noch nicht eingerichtet</span>
-                            @endif
-                        </dd>
-                    </div>
-                @endforeach
-            </dl>
-        </x-ui.surface.card>
+        </x-ui.page-header-actions>
+    @endif
+    @if($page === 'planning' && $view === 'overview')
+        {{-- Übersicht mit Kennzahlen: zeigt, wo geplant werden muss, statt nur in die Ansichten zu verweisen. --}}
+        @include('livewire.operations.partials.planning-overview')
     @elseif($page === 'shifts' && $view === 'plan')
         @if(isset($context['shift']))<div x-data x-init="$nextTick(() => $dispatch('operations-shift-detail-request', {id: @js($context['shift'])}))"></div>@endif
         <livewire:operations.shift-management :key="'hub-shifts-plan'" />

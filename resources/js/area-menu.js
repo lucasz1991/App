@@ -5,7 +5,8 @@ const navigationContinuity = new Map();
 
 export function areaMenu({
     optionSelector = '[data-multi-toggle-option]',
-    visualSelector = 'i, svg, .rt-multi-toggle__label',
+    // Beschriftete Bereichsmenüs nehmen auch den Zähler mit: die Markierung verdeckt den Knopf darunter.
+    visualSelector = 'i, svg, .rt-multi-toggle__label, .rt-area-menu--labelled .rt-multi-toggle__count',
     allowDisabledActive = false,
 } = {}) {
     return {

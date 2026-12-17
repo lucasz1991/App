@@ -423,6 +423,64 @@ class WorkforcePlanningService
         }, 3);
     }
 
+    /**
+     * Nur Anzeige im Prüfdialog: wendet die Regeln, die reviewTransfer() beim Freigeben
+     * verbindlich prüft, ohne Sperren und ohne Fahrtprüfung auf den aktuellen Stand an.
+     * Über die Freigabe entscheidet weiterhin allein reviewTransfer().
+     *
+     * @return array<int, array{person: string, duty: string, items: array<int, array{tone: string, label: string}>}>
+     */
+    public function transferReviewChecks(ShiftTransferRequest $request, User $actor): array
+    {
+        $this->access($actor);
+        $assignments = ShiftAssignment::whereKey(array_filter([$request->source_assignment_id, $request->target_assignment_id]))->with(['shift', 'user'])->get()->keyBy('id');
+        $source = $assignments->get($request->source_assignment_id);
+        $target = $request->target_assignment_id ? $assignments->get($request->target_assignment_id) : null;
+        $recipient = User::find($request->target_user_id);
+        if (! $source?->shift || ! $source->user || ! $recipient || ($request->target_assignment_id && ! $target?->shift)) {
+            return [['person' => '', 'duty' => '', 'items' => [['tone' => 'warn', 'label' => 'Dienstzuweisung fehlt.']]]];
+        }
+        $exclude = $assignments->pluck('shift_id')->all();
+        $steps = [[$source, (int) $request->source_plan_revision, $recipient, 'Zielperson ist bereits im abzugebenden Dienst eingeplant.']];
+        if ($target) {
+            $steps[] = [$target, (int) $request->target_plan_revision, $source->user, 'Antragsteller ist bereits im Tauschdienst eingeplant.'];
+        }
+        $groups = [];
+        foreach ($steps as [$assignment, $revision, $taker, $alreadyPlanned]) {
+            $items = [];
+            try {
+                $this->assertTransferSource($assignment, $revision);
+                $items[] = ['tone' => 'ok', 'label' => 'Planstand unverändert'];
+            } catch (ValidationException $exception) {
+                $items[] = ['tone' => 'warn', 'label' => collect($exception->errors())->flatten()->first()];
+            }
+            if ($assignment->shift->assignments()->blocking()->where('user_id', $taker->id)->exists()) {
+                $items[] = ['tone' => 'warn', 'label' => $alreadyPlanned];
+            }
+            if (OperationsAccess::ready()) {
+                $issues = collect(app(StaffEligibilityService::class)->assessPreviewCoreMany($assignment->shift, collect([$taker]), ['exclude_shift_ids' => $exclude])[$taker->id] ?? [])
+                    ->groupBy(fn (array $issue) => match (true) {
+                        str_starts_with($issue['code'], 'qualification_'), in_array($issue['code'], ['bundle_requirement_missing', 'activity_assignment', 'activity_unconfirmed'], true) => 'proof',
+                        in_array($issue['code'], ['rest_overlap', 'transfer_buffer', 'transfer_buffer_outgoing', 'training_overlap', 'training_rest_before', 'training_rest_after'], true) => 'rest',
+                        $issue['code'] === 'absence' => 'absence',
+                        default => 'other',
+                    });
+                foreach (['proof' => 'Nachweise in Ordnung', 'rest' => 'Ruhezeit eingehalten', 'absence' => 'Keine Abwesenheit', 'other' => null] as $group => $passed) {
+                    if ($issues->has($group)) {
+                        foreach ($issues->get($group)->pluck('message')->unique() as $message) {
+                            $items[] = ['tone' => 'warn', 'label' => $message];
+                        }
+                    } elseif ($passed !== null) {
+                        $items[] = ['tone' => 'ok', 'label' => $passed];
+                    }
+                }
+            }
+            $groups[] = ['person' => $taker->name, 'duty' => $assignment->shift->title, 'items' => $items];
+        }
+
+        return $groups;
+    }
+
     public function openCase(array $data, User|StaffingAutomationActor $actor): StaffingCase
     {
         $this->access($actor);

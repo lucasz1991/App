@@ -1,0 +1,180 @@
+/*
+ * Disposition · Formulare der Leitstelle und „Entscheiden mit Kontext“
+ * (Personalplanung: resources/views/livewire/operations/workforce-planning.blade.php
+ *  und partials/workforce-planning/*)
+ *
+ *   1 · Fußleiste: alle Knöpfe rechts, Hauptaktion ganz rechts
+ *   2 · Kontextblock in Prüfdialogen: Dienst, Beteiligte, Notiz
+ *   3 · Prüfhinweise
+ *   4 · Mitarbeitende wählen: Suche, Anzahl, markierte Auswahl
+ *
+ * Abschnitte, Raster und „Weitere Angaben“ kommen unverändert aus employee-forms.css.
+ * Farben: Flächen und Text aus tokens.css, Statusfarben aus disposition-grunddesign.css.
+ * Alle Token wechseln mit html.dark; eigene Dunkel-Regeln stehen nur dort, wo ein
+ * fester Wert nötig ist.
+ */
+
+/* =====================================================================
+ * 1 · Fußleiste
+ *     employee-forms.css verteilt die Knöpfe auf beide Ränder
+ *     (space-between, margin-left:auto am Hauptknopf). Hier stehen sie
+ *     in allen Varianten rechts; eine Klasse mehr genügt als Vorrang.
+ * ===================================================================== */
+.rt-employee-form__actions.rt-wfp-actions {
+    justify-content: flex-end;
+    gap: var(--rt-space-2, 8px);
+}
+.rt-employee-form__actions.rt-wfp-actions .rt-ui-button-primary { margin-left: 0; }
+
+@media (max-width: 639px) {
+    /* Drei Knöpfe im Prüfdialog: Abbrechen schmal, die beiden Entscheidungen gleichwertig. */
+    .rt-employee-form__actions.rt-wfp-actions--decide {
+        grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.1fr);
+    }
+}
+
+/* =====================================================================
+ * 2 · Kontextblock
+ * ===================================================================== */
+.rt-wfp-context {
+    display: grid;
+    min-width: 0;
+    gap: var(--rt-space-3, 12px);
+    padding: var(--rt-space-4, 16px);
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--rt-color-surface-muted);
+    color: var(--rt-color-text);
+}
+.rt-wfp-context__duty { display: grid; min-width: 0; gap: var(--rt-space-2, 8px); }
+.rt-wfp-context__duty + .rt-wfp-context__duty {
+    padding-top: var(--rt-space-3, 12px);
+    border-top: 1px solid var(--rt-color-line);
+}
+.rt-wfp-context__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    min-width: 0;
+    line-height: 1.5;
+}
+.rt-wfp-context__head > i { align-self: center; color: var(--rt-color-muted); font-size: 14px; }
+.rt-wfp-context__head > strong { font-size: 15px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.rt-wfp-context__head > span { color: var(--rt-color-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.rt-wfp-context__people {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--rt-space-2, 8px);
+}
+.rt-wfp-context__arrow { color: var(--rt-color-muted); font-size: 13px; }
+.rt-wfp-person {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--rt-color-surface);
+}
+/* Der Besetzungs-Avatar ist für Stapel in Tabellen gebaut (24 px, überlappend); hier steht er einzeln. */
+.rt-wfp-person > .rt-service-avatar { width: 36px; height: 36px; margin-left: 0; border-width: 0; font-size: 12px; }
+.rt-wfp-person > div { display: grid; min-width: 0; }
+.rt-wfp-person > div > span { color: var(--rt-color-muted); font-size: 12px; line-height: 1.4; }
+.rt-wfp-person > div > strong { font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+
+.rt-wfp-context__note { margin: 0; color: var(--rt-color-text); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.rt-wfp-context__note > span { color: var(--rt-color-muted); font-weight: 600; }
+
+.rt-wfp-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--rt-space-2, 8px) var(--rt-space-4, 16px); margin: 0; }
+.rt-wfp-facts > div { display: grid; min-width: 0; gap: 2px; align-content: start; }
+.rt-wfp-facts dt { color: var(--rt-color-muted); font-size: 12px; line-height: 1.4; }
+.rt-wfp-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 13px; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.rt-wfp-context__log { display: grid; gap: 4px; padding-top: var(--rt-space-3, 12px); border-top: 1px solid var(--rt-color-line); }
+.rt-wfp-context__log > p { margin: 0; color: var(--rt-color-muted); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.rt-wfp-context__log > ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rt-wfp-context__log li { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.rt-wfp-context__log li > span { color: var(--rt-color-muted); font-variant-numeric: tabular-nums; }
+
+/* =====================================================================
+ * 3 · Prüfhinweise
+ * ===================================================================== */
+.rt-wfp-checks { display: grid; min-width: 0; gap: var(--rt-space-2, 8px); }
+.rt-wfp-checks__title { margin: 0; color: var(--rt-color-text); font-size: 14px; font-weight: 650; line-height: 1.5; }
+.rt-wfp-checks__group { display: grid; gap: 6px; }
+.rt-wfp-checks__who { margin: 0; color: var(--rt-color-muted); font-size: 12px; line-height: 1.4; }
+.rt-wfp-checks__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rt-wfp-checks__list > li { display: flex; min-width: 0; max-width: 100%; }
+/* Hinweise sind ganze Sätze: die Marke darf umbrechen statt abgeschnitten zu werden. */
+.rt-wfp-checks__list .rt-ui-badge { max-width: 100%; height: auto; white-space: normal; text-align: left; }
+
+/* =====================================================================
+ * 4 · Mitarbeitende wählen
+ * ===================================================================== */
+.rt-wfp-picker__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2, 8px) var(--rt-space-3, 12px); }
+.rt-wfp-picker__search {
+    display: flex;
+    flex: 1 1 220px;
+    min-width: 0;
+    height: var(--rt-control-h, 44px);
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--rt-color-border);
+    border-radius: var(--rt-radius-md, 12px);
+    background: var(--rt-color-control);
+    color: var(--rt-color-muted);
+}
+.rt-wfp-picker__search:focus-within { border-color: var(--rt-color-accent); outline: 2px solid color-mix(in srgb, var(--rt-color-accent) 28%, transparent); outline-offset: 1px; }
+.rt-wfp-picker__search input {
+    display: block;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--rt-color-text);
+    font-size: 14px;
+    line-height: 1.4;
+}
+/* Rahmen und Fokusring trägt das umschließende Feld, nicht das Eingabefeld selbst. */
+.rt-wfp-picker__search input:focus { outline: none; box-shadow: none; }
+.rt-wfp-picker__search input::placeholder { color: var(--rt-color-muted); }
+.rt-wfp-picker__count { margin: 0; color: var(--rt-color-muted); font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-wfp-picker__count > strong { color: var(--rt-color-text); font-weight: 650; }
+
+.rt-wfp-picker__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px var(--rt-space-3, 12px);
+    max-height: min(46vh, 420px);
+    padding: var(--rt-space-2, 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--rt-color-line);
+    border-radius: var(--rt-radius-md, 12px);
+}
+.rt-wfp-picker__item { display: flex; min-width: 0; padding: 0 var(--rt-space-2, 8px); border-radius: var(--rt-radius-sm, 8px); }
+.rt-wfp-picker__item .rt-ui-check-field { width: 100%; min-width: 0; }
+.rt-wfp-picker__item .rt-ui-check-label { min-width: 0; overflow-wrap: anywhere; }
+/* Ausgewählte bleiben auch in gefilterten Listen erkennbar. */
+.rt-wfp-picker__item[data-chosen='true'] { background: color-mix(in srgb, var(--rt-color-accent) 9%, transparent); }
+.rt-wfp-picker__item[data-chosen='true'] .rt-ui-check-label { font-weight: 650; }
+.rt-wfp-picker__empty { grid-column: 1 / -1; margin: 0; padding: var(--rt-space-3, 12px) var(--rt-space-2, 8px); color: var(--rt-color-muted); font-size: 13px; }
+
+.rt-wfp-candidates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rt-space-2, 8px) var(--rt-space-4, 16px); }
+
+@media (max-width: 639px) {
+    .rt-wfp-context { padding: var(--rt-space-3, 12px); }
+    .rt-wfp-context__people { grid-template-columns: minmax(0, 1fr); }
+    .rt-wfp-context__arrow { justify-self: center; transform: rotate(90deg); }
+    .rt-wfp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rt-wfp-picker__list, .rt-wfp-candidates { grid-template-columns: minmax(0, 1fr); }
+    /* Die Schriftgröße des Suchfelds (16 px gegen den iOS-Zoom) setzt app.css am Telefon für alle Eingabefelder. */
+}

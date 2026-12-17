@@ -27,6 +27,78 @@ class OperationsDutyMonitorService
 
     public const OVERDUE_STATES = ['start_missing', 'end_overdue'];
 
+    /** Zustände, die oben stehen, weil jemand handeln muss. */
+    public const ACTION_STATES = ['start_missing', 'end_overdue', 'needs_review'];
+
+    /**
+     * Kennzahlen der Lageübersicht. Jeder Dienststand gehört zu genau einer Kennzahl,
+     * damit die Kennzahlen zusammen die Zahl der Dienste ergeben.
+     */
+    public const BUCKETS = [
+        'start_missing' => 'start_missing', 'end_overdue' => 'end_overdue', 'running' => 'running',
+        'planned' => 'planned', 'start_due' => 'planned', 'unconfigured' => 'planned',
+        'ended' => 'ended', 'day_review' => 'ended', 'not_performed' => 'ended',
+        'needs_review' => 'review',
+    ];
+
+    public const BUCKET_LABELS = ['start_missing' => 'Startmeldung fehlt', 'end_overdue' => 'Endmeldung fehlt', 'running' => 'Im Dienst', 'planned' => 'Geplant', 'ended' => 'Beendet', 'review' => 'Stand prüfen'];
+
+    /**
+     * Zahl der Dienste je Kennzahl.
+     *
+     * @return array<string, int>
+     */
+    public static function summary(Collection $rows): array
+    {
+        $summary = array_fill_keys(array_keys(self::BUCKET_LABELS), 0);
+        foreach ($rows as $row) {
+            $summary[self::BUCKETS[data_get($row, 'state')] ?? 'review']++;
+        }
+
+        return $summary;
+    }
+
+    /**
+     * Restzeit eines Dienstes gegen die Serverzeit, auf die Minute:
+     * „beginnt in 3:40 Std“, „noch 6:25 Std“, „seit 20 Min“.
+     *
+     * @return array{label: string, tone: string}
+     */
+    public static function remaining(string $state, ?\DateTimeInterface $startsAt, ?\DateTimeInterface $endsAt, ?\DateTimeInterface $now = null): array
+    {
+        if (! $startsAt || ! $endsAt) {
+            return ['label' => '', 'tone' => 'slate'];
+        }
+        $now = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now('UTC');
+        $startsAt = CarbonImmutable::instance($startsAt);
+        $endsAt = CarbonImmutable::instance($endsAt);
+        $since = fn (CarbonImmutable $moment): string => self::duration((int) floor(max(0, $now->getTimestamp() - $moment->getTimestamp()) / 60));
+        $until = fn (CarbonImmutable $moment): string => self::duration((int) ceil(max(0, $moment->getTimestamp() - $now->getTimestamp()) / 60));
+
+        return match ($state) {
+            'start_missing' => ['label' => 'seit '.$since($startsAt), 'tone' => 'red'],
+            'end_overdue' => ['label' => 'seit '.$since($endsAt), 'tone' => 'red'],
+            'start_due' => ['label' => 'fällig seit '.$since($startsAt), 'tone' => 'amber'],
+            'unconfigured' => ['label' => 'Beginn vor '.$since($startsAt), 'tone' => 'slate'],
+            'running' => $now->lt($endsAt) ? ['label' => 'noch '.$until($endsAt), 'tone' => 'slate'] : ['label' => 'Ende seit '.$since($endsAt), 'tone' => 'amber'],
+            'planned' => ['label' => 'beginnt in '.$until($startsAt), 'tone' => 'slate'],
+            default => ['label' => '', 'tone' => 'slate'],
+        };
+    }
+
+    /** 20 Min · 3:40 Std · 3 Tg. (Abkürzung, weil sie in jedem Fall stimmt: „seit 3 Tg.“, „noch 3 Tg.“) */
+    public static function duration(int $minutes): string
+    {
+        if ($minutes < 60) {
+            return $minutes.' Min';
+        }
+        if ($minutes < 48 * 60) {
+            return intdiv($minutes, 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).' Std';
+        }
+
+        return intdiv($minutes, 1440).' Tg.';
+    }
+
     public static function periodError(string $from, string $until): ?string
     {
         $rules = ['from' => 'required|date_format:Y-m-d', 'until' => 'required|date_format:Y-m-d|after_or_equal:from'];
@@ -230,7 +302,8 @@ class OperationsDutyMonitorService
         $actualStart = $report['start'] ?? $entry?->starts_at;
         $actualEnd = $report['end'] ?? $entry?->ends_at;
         if (! $window) {
-            return ['id' => 'duty-'.$assignment->id, 'assignment_id' => $assignment->id, 'user_id' => $assignment->user_id, 'user_name' => $assignment->user?->name, 'title' => 'Freigegebener Dienststand fehlt', 'starts_at' => null, 'ends_at' => null, 'actual_start' => $actualStart, 'actual_end' => $actualEnd, 'plan_revision' => $assignment->plan_revision, 'state' => 'needs_review', 'status' => self::LABELS['needs_review'], 'shift_id' => $assignment->shift_id];
+            return ['id' => 'duty-'.$assignment->id, 'assignment_id' => $assignment->id, 'user_id' => $assignment->user_id, 'user_name' => $assignment->user?->name, 'title' => 'Freigegebener Dienststand fehlt', 'starts_at' => null, 'ends_at' => null, 'actual_start' => $actualStart, 'actual_end' => $actualEnd, 'plan_revision' => $assignment->plan_revision, 'state' => 'needs_review', 'status' => self::LABELS['needs_review'], 'shift_id' => $assignment->shift_id,
+                'bucket' => 'review', 'remaining' => '', 'remaining_tone' => 'slate'];
         }
         $now = CarbonImmutable::now('UTC');
         $state = match (true) {
@@ -244,8 +317,9 @@ class OperationsDutyMonitorService
             $now->gt($window['starts_at']->addMinutes($profile->start_grace_minutes)) => 'start_missing',
             default => 'start_due',
         };
+        $remaining = self::remaining($state, $window['starts_at'], $window['ends_at'], $now);
 
-        return ['id' => 'duty-'.$assignment->id, 'assignment_id' => $assignment->id, 'user_id' => $assignment->user_id, 'user_name' => $assignment->user?->name, 'title' => $window['title'],
+        return ['bucket' => self::BUCKETS[$state], 'remaining' => $remaining['label'], 'remaining_tone' => $remaining['tone'], 'id' => 'duty-'.$assignment->id, 'assignment_id' => $assignment->id, 'user_id' => $assignment->user_id, 'user_name' => $assignment->user?->name, 'title' => $window['title'],
             'starts_at' => $window['starts_at'], 'ends_at' => $window['ends_at'], 'actual_start' => $actualStart, 'actual_end' => $actualEnd,
             'monitor_case_key' => $profile && in_array($state, self::OVERDUE_STATES, true) ? $this->caseKey($profile, $assignment->id, $assignment->plan_revision, $state) : null,
             'monitor_recipient' => $profile?->responsible_user_id,

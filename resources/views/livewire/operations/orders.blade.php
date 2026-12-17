@@ -67,8 +67,13 @@
             </x-operations.service-detail-shell>
         </x-operations.panel>
     @endif
+    {{-- Ein Formularaufbau für die Disposition (Phase 6): Abschnitte mit Überschrift, die Feldreihenfolge
+         bleibt; Fuß überall gleich – „Abbrechen“ und „Speichern“ rechts, der Hauptknopf ganz rechts. --}}
     <x-operations.modal wire:model="formOpen" :title="$editingOrderId ? 'Auftrag bearbeiten' : 'Neuen Auftrag anlegen'" max-width="4xl">
-            <div class="grid gap-5 sm:grid-cols-2">
+        <div class="rt-fenster-form" data-order-form-sections>
+            <fieldset class="rt-fenster-form__section">
+                <legend class="rt-fenster-form__legend">Auftrag</legend>
+                <div class="grid gap-5 sm:grid-cols-2">
                 <div>
                     <x-ui.forms.label for="order-customer" value="Kunde" required />
                     <x-ui.forms.select id="order-customer" wire:model="customerId" class="mt-1" placeholder="Kunde auswählen">
@@ -86,6 +91,11 @@
                     <x-ui.forms.input id="order-title" wire:model="title" class="mt-1" />
                     @error('title') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
+                </div>
+            </fieldset>
+            <fieldset class="rt-fenster-form__section">
+                <legend class="rt-fenster-form__legend">Zeitraum &amp; Umfang<span class="rt-fenster-form__meta">Zeiten in {{ $timezone }}</span></legend>
+                <div class="grid gap-5 sm:grid-cols-2">
                 <div>
                     <x-ui.forms.label for="order-start" value="Beginn" required />
                     <x-ui.forms.date-time-field id="order-start" wire:model="startsAt" :aria-label="'Beginn ('.$timezone.')'" class="mt-1" required />
@@ -108,6 +118,12 @@
                     <x-ui.forms.number-input id="order-required-staff" min="1" max="999" :nullable="false" wire:model="requiredStaff" />
                     @error('requiredStaff') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
+                @error('timezone') <p class="text-sm text-red-600 sm:col-span-2">{{ $message }}</p> @enderror
+                </div>
+            </fieldset>
+            <fieldset class="rt-fenster-form__section">
+                <legend class="rt-fenster-form__legend">Einsatzort</legend>
+                <div class="grid gap-5 sm:grid-cols-2">
                 <div class="sm:col-span-2">
                     <x-ui.forms.label for="order-location-name" value="Einsatzort / Treffpunkt" />
                     <x-ui.forms.input id="order-location-name" wire:model="locationName" class="mt-1" />
@@ -140,6 +156,11 @@
                     </x-ui.forms.select>
                     @error('country') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
+                </div>
+            </fieldset>
+            <fieldset class="rt-fenster-form__section">
+                <legend class="rt-fenster-form__legend">Beschreibung &amp; Hinweise</legend>
+                <div class="grid gap-5 sm:grid-cols-2">
                 <div class="sm:col-span-2">
                     <x-ui.forms.label for="order-description" value="Beschreibung" />
                     <x-ui.forms.textarea id="order-description" wire:model="description" rows="3" class="mt-1" />
@@ -155,10 +176,12 @@
                     <x-ui.forms.textarea id="order-notes" wire:model="notes" rows="4" class="mt-1" />
                     @error('notes') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
-            </div>
+                </div>
+            </fieldset>
+        </div>
         <x-slot:footer>
-            <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')" class="inline-flex min-h-11 items-center rounded-xl border border-rt-border px-4 text-sm font-semibold text-rt-text dark:border-rt-dark-border dark:text-white">Abbrechen</x-ui.buttons.button-basic>
-            <x-ui.buttons.button-basic mode="primary" type="button" wire:click="saveOrder" wire:loading.attr="disabled" class="min-h-11 rounded-xl disabled:opacity-60">
+            <x-ui.buttons.button-basic type="button" x-on:click="$dispatch('close')">Abbrechen</x-ui.buttons.button-basic>
+            <x-ui.buttons.button-basic mode="primary" type="button" wire:click="saveOrder" wire:loading.attr="disabled">
                 <i wire:loading.remove wire:target="saveOrder" class="far fa-check" aria-hidden="true"></i>
                 <x-ui.loading.spinner wire:loading wire:target="saveOrder" />
                 Speichern

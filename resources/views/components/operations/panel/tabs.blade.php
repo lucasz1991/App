@@ -9,6 +9,9 @@
     // panel: Unterstrich unter dem aktiven Reiter (Panel- und Seitenköpfe) · surface: Segmentleiste
     // auf Flächen (Dialoge, Seitenspalten) · window: Segmentleiste auf farbigen Fensterköpfen.
     'appearance' => 'panel',
+    // true: Leiste, die breiter ist als das Fenster, blendet am Rand aus, an dem es weitergeht
+    // (Anschnitt als Wischhinweis). Nur für die Unterstrich-Variante gedacht; Standard aus.
+    'overflowHint' => false,
 ])
 @php
     $appearance = in_array($appearance, ['panel', 'surface', 'window'], true) ? $appearance : 'panel';
@@ -22,7 +25,7 @@
     Standard für Inhaltsreiter. Bereichsumschaltungen ohne Reiterpanel laufen über
     x-ui.buttons.multi-toggle; x-ui.accordion.tabs nur dort, wo Wischgesten gebraucht werden.
 --}}
-<div {{ $attributes->class(['rt-ops-panel__tabs', 'rt-ops-panel__tabs--'.$appearance]) }} role="tablist" aria-label="{{ $label }}"
+<div {{ $attributes->class(['rt-ops-panel__tabs', 'rt-ops-panel__tabs--'.$appearance, 'rt-ops-panel__tabs--hint' => filter_var($overflowHint, FILTER_VALIDATE_BOOLEAN)]) }} role="tablist" aria-label="{{ $label }}"
     x-on:keydown.arrow-right.prevent="$focus.within($el).wrap().next()"
     x-on:keydown.arrow-left.prevent="$focus.within($el).wrap().previous()"
     x-on:keydown.home.prevent="$focus.within($el).first()"
